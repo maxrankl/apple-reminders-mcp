@@ -158,10 +158,14 @@ public enum ToolCatalog {
             title: "List reminder lists",
             description:
                 "Returns the Reminders lists this server may access, with id, title, account (source), "
-                + "whether the list can be changed, and open/completed counts, plus the Mac's current "
-                + "local time ('now') and time zone. Call this first to learn the exact list titles and "
-                + "today's date; lists the user has not allowed in the Reminders MCP app are never shown.",
-            inputSchema: object([:]),
+                + "whether you may change it ('writable'; the user can make single lists read-only), "
+                + "the number of open reminders, plus the Mac's current local time ('now') and time zone. "
+                + "Call this first to learn the exact list titles and today's date; lists the user has "
+                + "not allowed in the Reminders MCP app are never shown.",
+            inputSchema: object([
+                "include_completed_counts": boolean(
+                    "Also count completed reminders (completed_count; otherwise null). Slower in large libraries.")
+            ]),
             readOnly: true, destructive: false, idempotent: true),
         ToolDefinition(
             name: ToolName.listReminders.rawValue,
@@ -171,15 +175,22 @@ public enum ToolCatalog {
                 + "Defaults to open reminders in all accessible lists. Due filters: due_after is "
                 + "inclusive, due_before is exclusive; reminders without a due date are excluded when a "
                 + "due filter is set (e.g. today's reminders: due_after=<today>, due_before=<tomorrow>). "
+                + "completed_after/completed_before filter by completion date and imply status "
+                + "'completed' (e.g. what was done this week). "
                 + "Results are sorted by due date, undated last (completed: by completion date, newest "
-                + "first). If 'truncated' is true, narrow the filters or raise 'limit'.",
+                + "first). 'compact': true returns only id, title, list, due, priority, completed and "
+                + "repeats per reminder, which is best for overviews. If 'truncated' is true, narrow the "
+                + "filters or raise 'limit'.",
             inputSchema: object([
                 "list": string("List title (as returned by list_lists, case-insensitive) or list id. Omit for all accessible lists.", minLength: 1),
                 "status": string(
                     "Which reminders to return. Default: open.", enumValues: ["open", "completed", "all"]),
                 "due_before": string("Only reminders due before this point. " + dateDescription),
                 "due_after": string("Only reminders due at or after this point. " + dateDescription),
+                "completed_after": string("Only reminders completed at or after this point. " + dateDescription),
+                "completed_before": string("Only reminders completed before this point. " + dateDescription),
                 "search": string("Case-insensitive substring matched against title and notes.", minLength: 1),
+                "compact": boolean("Return a short shape per reminder (id, title, list, due, priority, completed, repeats). Default false."),
                 "limit": integer(
                     "Maximum number of reminders to return. Keep it small when you only need an overview.", min: 1, max: maxLimit,
                     defaultValue: defaultLimit),

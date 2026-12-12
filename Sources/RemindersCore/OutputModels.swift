@@ -14,22 +14,74 @@ public struct ListOutput: Encodable, Equatable, Sendable {
     public let source: Source
     public let allowsModifications: Bool
     public let openCount: Int
-    public let completedCount: Int
+    /// `null` unless list_lists was called with include_completed_counts.
+    public let completedCount: Int?
+    /// Whether MCP clients may change this list: the list allows changes, and neither the
+    /// server nor this list is set to read-only.
+    public let writable: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, title, source
         case allowsModifications = "allows_modifications"
         case openCount = "open_count"
         case completedCount = "completed_count"
+        case writable
     }
 
-    public init(_ list: ListRecord, openCount: Int, completedCount: Int) {
+    public init(_ list: ListRecord, openCount: Int, completedCount: Int?, writable: Bool? = nil) {
         id = list.id
         title = list.title
         source = Source(title: list.sourceTitle, type: list.sourceType)
         allowsModifications = list.allowsModifications
         self.openCount = openCount
         self.completedCount = completedCount
+        self.writable = writable ?? list.allowsModifications
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(source, forKey: .source)
+        try c.encode(allowsModifications, forKey: .allowsModifications)
+        try c.encode(openCount, forKey: .openCount)
+        try c.encode(completedCount, forKey: .completedCount)
+        try c.encode(writable, forKey: .writable)
+    }
+}
+
+/// The short reminder shape that list_reminders returns with `compact: true`: enough for an
+/// overview at a fraction of the tokens. Use get_reminder for every field.
+public struct CompactReminderOutput: Encodable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let list: String
+    public let due: String?
+    public let priority: Int
+    public let completed: Bool
+    public let repeats: Bool
+
+    public init(_ r: ReminderRecord, codec: DateCodec) {
+        id = r.id
+        title = r.title
+        list = r.listTitle
+        due = r.due.map { codec.format($0) }
+        priority = r.priority
+        completed = r.completed
+        repeats = !r.recurrence.isEmpty
+    }
+
+    enum CodingKeys: String, CodingKey { case id, title, list, due, priority, completed, repeats }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(title, forKey: .title)
+        try c.encode(list, forKey: .list)
+        try c.encode(due, forKey: .due)
+        try c.encode(priority, forKey: .priority)
+        try c.encode(completed, forKey: .completed)
+        try c.encode(repeats, forKey: .repeats)
     }
 }
 

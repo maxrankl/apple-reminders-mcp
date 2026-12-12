@@ -18,7 +18,7 @@
 Reminders MCP is a small Mac app that connects Apple Reminders to AI assistants through the [Model Context Protocol](https://modelcontextprotocol.io). Ask *"What's due this week in my Work list?"* or *"Remind me to call the dentist tomorrow at 9"*, and your assistant can answer or make the change for you.
 
 - **You stay in control.** The assistant only sees the lists you tick. You can make access read-only, and deleting is off unless you turn it on.
-- **Local and private.** No account, no cloud service, no telemetry, no open ports. Reminders still syncs through iCloud as usual.
+- **Local and private.** No account, no cloud service, no telemetry, no open ports. The only time it goes online is when you click **Check for updates**. Reminders still syncs through iCloud as usual.
 - **Works with your AI app.** One-click setup for Claude Desktop, ChatGPT desktop / Codex, Cursor, Grok Build, VS Code, LM Studio, Gemini CLI and Ollama (via MCPHost), plus a ready-to-paste command for Claude Code. Any other MCP client works too.
 - **Built on Apple's public APIs only.** Universal app for Apple silicon and Intel, macOS 13 or later.
 
@@ -52,7 +52,7 @@ A build made on your own Mac opens without the Gatekeeper warning.
 In the app:
 
 1. **Grant access** to Reminders.
-2. **Tick the lists** your assistant may use. Optionally turn on **Read-only** or **Allow deleting reminders**.
+2. **Tick the lists** your assistant may use, and mark any it may only read as **Read only**. Optionally make everything read-only or turn on **Allow deleting reminders**.
 3. Turn on **Allow MCP clients to connect** and approve it if macOS asks (**System Settings › General › Login Items & Extensions**). Click **Test connection**.
 4. Under **Connect an MCP client**, pick your AI app and click **Add to …**, or copy the command shown.
 5. Restart your AI app and ask it about your reminders.

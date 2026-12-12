@@ -6,8 +6,8 @@ Every tool takes a JSON object that is validated against a strict JSON Schema (`
 
 | Tool | Input | Output |
 |------|-------|--------|
-| `list_lists` | – | `{lists: [{id, title, source: {title, type}, allows_modifications, open_count, completed_count}], allowlist_active, now, time_zone}` |
-| `list_reminders` | `list?` (title or id), `status?` `open`\|`completed`\|`all` (default `open`), `due_before?`, `due_after?`, `search?`, `limit?` (1–1000, default 200) | `{count, truncated, reminders: [Reminder]}` |
+| `list_lists` | `include_completed_counts?` (default false) | `{lists: [{id, title, source: {title, type}, allows_modifications, writable, open_count, completed_count}], allowlist_active, now, time_zone}` |
+| `list_reminders` | `list?` (title or id), `status?` `open`\|`completed`\|`all` (default `open`), `due_before?`, `due_after?`, `completed_after?`, `completed_before?`, `search?`, `limit?` (1–1000, default 200), `compact?` (default false) | `{count, truncated, reminders: [Reminder]}`, or `[CompactReminder]` with `compact` |
 | `get_reminder` | `id` | `{reminder: Reminder}` |
 | `create_reminder` | `list`, `title`, `notes?`, `due?`, `priority?` (0–9), `url?`, `alert_minutes_before?`, `recurrence?` | `{reminder: Reminder}` (re-read after saving) |
 | `create_reminders` | `reminders`: 1–50 objects with the same fields as `create_reminder` | `{count, reminders: [Reminder]}`; all or none are created |
@@ -20,6 +20,12 @@ Every tool takes a JSON object that is validated against a strict JSON Schema (`
 - `alarms`: every alarm, as `{"type": "time", "date": …}`, `{"type": "relative", "offset_minutes": -30}` or `{"type": "location", "title": …, "proximity": "enter"|"leave"|"none"}`. Keys that don't apply are `null`.
 - `alert_minutes_before`: minutes between the notification and the due time, when the due date has a time and there's exactly one time alarm at or before it. Otherwise `null`.
 - `recurrence_rule`: `{frequency, interval, days_of_week, days_of_month, months_of_year, end_date, occurrence_count}`, the same shape the tools accept, or `null`.
+
+**CompactReminder** (`list_reminders` with `compact: true`): `id`, `title`, `list` (the list's title), `due`, `priority`, `completed`, `repeats`. It's meant for overviews and costs a fraction of the tokens; use `get_reminder` for every field.
+
+In `list_lists`, `writable` says whether MCP clients may change the list: Reminders allows changes, and neither the whole server nor this list is set to read-only in the app. `completed_count` is `null` unless `include_completed_counts` is true, because counting completed reminders loads the whole history, which is slow in large libraries.
+
+`completed_after` (inclusive) and `completed_before` (exclusive) filter by completion date, for example *"What did I get done this week?"*. They imply `status: "completed"`, and are rejected with `status: "open"`. EventKit applies the date range itself, so the old history isn't loaded.
 
 `list_lists` also returns `now`, the Mac's current local time (`2026-12-24T18:30:00+01:00`), and `time_zone` (`Europe/Berlin`), so the model can resolve "today" or "next Monday" correctly.
 
@@ -76,7 +82,7 @@ Every error is returned as a tool result with `isError: true` and the body `{"er
 | Code | Meaning |
 |------|---------|
 | `access_denied` | macOS has not granted Reminders access to the app |
-| `read_only` | The server is in read-only mode (app setting or `REMINDERS_MCP_READONLY`) |
+| `read_only` | The server is in read-only mode (app setting or `REMINDERS_MCP_READONLY`), or the user made this list read-only in the app |
 | `delete_disabled` | Deleting is switched off in the app (or with `REMINDERS_MCP_ALLOW_DELETE=0`) |
 | `list_not_allowed` | The list exists but is not among the lists the user allowed |
 | `list_not_writable` | The list is read-only in Reminders (for example a subscribed or shared list) |

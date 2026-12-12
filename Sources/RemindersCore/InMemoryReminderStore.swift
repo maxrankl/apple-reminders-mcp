@@ -45,13 +45,28 @@ public actor InMemoryReminderStore: ReminderStore {
     public func lists() async throws -> [ListRecord] { listRecords }
 
     public func reminders(status: ReminderStatusFilter, listIds: [String]) async throws -> [ReminderRecord] {
-        items.values.filter { r in
+        fetches[status, default: 0] += 1
+        return items.values.filter { r in
             guard listIds.contains(r.listId) else { return false }
             switch status {
             case .open: return !r.completed
             case .completed: return r.completed
             case .all: return true
             }
+        }
+    }
+
+    /// Number of fetches per status, for tests (e.g. that counts skip completed history).
+    var fetches: [ReminderStatusFilter: Int] = [:]
+    var completedRangeFetches = 0
+
+    public func completedReminders(listIds: [String], from: Date?, to: Date?) async throws -> [ReminderRecord] {
+        completedRangeFetches += 1
+        return items.values.filter { r in
+            guard listIds.contains(r.listId), r.completed, let done = r.completionDate else { return false }
+            if let from, done < from { return false }
+            if let to, done >= to { return false }
+            return true
         }
     }
 

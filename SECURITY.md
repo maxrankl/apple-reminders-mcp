@@ -21,7 +21,12 @@ MCP client (e.g. Claude) ──stdio──▶ reminders-mcp --stdio  ──XPC (
                                       the MCP client)           local only)        permission)
 ```
 
-- **Local only.** The project opens no sockets or ports and makes no network requests. The MCP
+- **Local only.** The project opens no sockets or ports, and the MCP bridge and background agent
+  make no network requests. The single exception is the settings app's **Check for updates**
+  button: when the user clicks it, the app sends one anonymous HTTPS GET to
+  `api.github.com/repos/maxrankl/apple-reminders-mcp/releases/latest` (ephemeral session, no
+  cookies, no reminder data) and only opens a release page of this repository on github.com in
+  the browser. Nothing is downloaded or installed, and nothing runs automatically. The MCP
   client talks to the bridge over stdin/stdout; the bridge talks to the background agent over a
   launchd Mach service (XPC), which is not reachable from other machines. The official MCP Swift
   SDK contains HTTP transport code, but this project never creates one (only `StdioTransport`).

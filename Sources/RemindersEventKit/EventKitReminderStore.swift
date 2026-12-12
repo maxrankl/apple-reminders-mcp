@@ -114,6 +114,14 @@ public actor EventKitReminderStore: ReminderStore {
         return await fetch(predicate)
     }
 
+    public func completedReminders(listIds: [String], from: Date?, to: Date?) async throws -> [ReminderRecord] {
+        let calendars = listIds.compactMap { store.calendar(withIdentifier: $0) }
+            .filter { $0.allowedEntityTypes.contains(.reminder) }
+        guard !calendars.isEmpty else { return [] }  // never widen to all calendars
+        return await fetch(
+            store.predicateForCompletedReminders(withCompletionDateStarting: from, ending: to, calendars: calendars))
+    }
+
     public func reminder(id: String) async throws -> ReminderRecord? {
         guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { return nil }
         return Self.record(from: reminder, codec: codec)

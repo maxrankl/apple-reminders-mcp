@@ -18,15 +18,18 @@ public struct ServerConfig: Sendable, Equatable, Codable {
     public var allowedListIDs: Set<String>?
     public var readOnly: Bool
     public var allowDelete: Bool
+    /// Lists (calendarIdentifier) that MCP clients may read but not change.
+    public var readOnlyListIDs: Set<String>
 
     public init(
         allowedListTitles: Set<String>? = nil, allowedListIDs: Set<String>? = nil,
-        readOnly: Bool = false, allowDelete: Bool = false
+        readOnly: Bool = false, allowDelete: Bool = false, readOnlyListIDs: Set<String> = []
     ) {
         self.allowedListTitles = allowedListTitles
         self.allowedListIDs = allowedListIDs
         self.readOnly = readOnly
         self.allowDelete = allowDelete
+        self.readOnlyListIDs = readOnlyListIDs
     }
 
     public var hasListRestriction: Bool { allowedListTitles != nil || allowedListIDs != nil }
@@ -48,7 +51,8 @@ public struct ServerConfig: Sendable, Equatable, Codable {
             allowedListTitles: env.allowedListTitles,
             allowedListIDs: appIDs,
             readOnly: readOnly,
-            allowDelete: allowDelete)
+            allowDelete: allowDelete,
+            readOnlyListIDs: Set(app?.readOnlyListIDs ?? []))
     }
 
     /// One-line human-readable summary for logs.
@@ -58,7 +62,7 @@ public struct ServerConfig: Sendable, Equatable, Codable {
             return set.isEmpty ? "<none>" : set.sorted().joined(separator: ", ")
         }
         return "list_titles=\(describe(allowedListTitles)) list_ids=\(describe(allowedListIDs)) "
-            + "readonly=\(readOnly) allow_delete=\(allowDelete)"
+            + "readonly=\(readOnly) readonly_lists=\(readOnlyListIDs.count) allow_delete=\(allowDelete)"
     }
 }
 
@@ -147,16 +151,37 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var allowedListIDs: [String]
     public var readOnly: Bool
     public var allowDelete: Bool
+    /// Lists MCP clients may read but not change (added in 0.2; missing in older settings).
+    public var readOnlyListIDs: [String]
 
     /// Privacy-first defaults: restricted to no lists until the user picks some.
     public static let initial = AppSettings(
         restrictLists: true, allowedListIDs: [], readOnly: false, allowDelete: false)
 
-    public init(restrictLists: Bool, allowedListIDs: [String], readOnly: Bool, allowDelete: Bool) {
+    public init(
+        restrictLists: Bool, allowedListIDs: [String], readOnly: Bool, allowDelete: Bool,
+        readOnlyListIDs: [String] = []
+    ) {
         self.restrictLists = restrictLists
         self.allowedListIDs = allowedListIDs
         self.readOnly = readOnly
         self.allowDelete = allowDelete
+        self.readOnlyListIDs = readOnlyListIDs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case restrictLists, allowedListIDs, readOnly, allowDelete, readOnlyListIDs
+    }
+
+    /// Settings saved by 0.1 lack `readOnlyListIDs`; they must still load instead of falling
+    /// back to the defaults (which would hide every list).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        restrictLists = try c.decode(Bool.self, forKey: .restrictLists)
+        allowedListIDs = try c.decode([String].self, forKey: .allowedListIDs)
+        readOnly = try c.decode(Bool.self, forKey: .readOnly)
+        allowDelete = try c.decode(Bool.self, forKey: .allowDelete)
+        readOnlyListIDs = try c.decodeIfPresent([String].self, forKey: .readOnlyListIDs) ?? []
     }
 
     public static let defaultsKey = "settings.v1"

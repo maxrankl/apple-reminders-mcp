@@ -201,6 +201,9 @@ public protocol ReminderStore: Sendable {
 
     func lists() async throws -> [ListRecord]
     func reminders(status: ReminderStatusFilter, listIds: [String]) async throws -> [ReminderRecord]
+    /// Completed reminders whose completion date lies in `[from, to)`; `nil` = unbounded.
+    /// Lets EventKit filter by date instead of loading the whole completed history.
+    func completedReminders(listIds: [String], from: Date?, to: Date?) async throws -> [ReminderRecord]
     func reminder(id: String) async throws -> ReminderRecord?
     func reminders(externalId: String) async throws -> [ReminderRecord]
 

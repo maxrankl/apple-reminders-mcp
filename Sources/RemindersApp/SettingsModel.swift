@@ -20,6 +20,8 @@ final class SettingsModel: ObservableObject {
     @Published var selectedClient: MCPClient = .claudeDesktop
     @Published var output = ""
     @Published var busy = false
+    @Published var updateStatus: String?
+    @Published var updatePage: URL?
 
     let store = EventKitReminderStore()
     let agent = SMAppService.agent(plistName: AppIdentity.launchAgentPlistName)
@@ -89,6 +91,52 @@ final class SettingsModel: ObservableObject {
         var ids = Set(settings.allowedListIDs)
         if selected { ids.insert(list.id) } else { ids.remove(list.id) }
         settings.allowedListIDs = ids.sorted()
+    }
+
+    func isReadOnly(_ list: ListRecord) -> Bool {
+        settings.readOnlyListIDs.contains(list.id)
+    }
+
+    func setReadOnly(_ list: ListRecord, _ readOnly: Bool) {
+        var ids = Set(settings.readOnlyListIDs)
+        if readOnly { ids.insert(list.id) } else { ids.remove(list.id) }
+        settings.readOnlyListIDs = ids.sorted()
+    }
+
+    // MARK: Updates
+
+    /// The only network request in the project, made only when the user clicks
+    /// "Check for updates": one anonymous HTTPS GET to GitHub's releases API.
+    func checkForUpdates() async {
+        updateStatus = "Checking…"
+        updatePage = nil
+        var request = URLRequest(
+            url: UpdateCheck.latestReleaseAPI, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("Reminders-MCP/\(AppIdentity.version)", forHTTPHeaderField: "User-Agent")
+        let session = URLSession(configuration: .ephemeral)  // no cookies or cache kept
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                updateStatus = status == 404 ? "No release has been published yet." : "GitHub answered with HTTP \(status)."
+                return
+            }
+            let outcome = try UpdateCheck.evaluate(data, currentVersion: AppIdentity.version)
+            if outcome.isNewer {
+                updateStatus = "Version \(outcome.latestVersion) is available (you have \(AppIdentity.version))."
+                updatePage = outcome.page
+            } else {
+                updateStatus = "You have the latest version (\(AppIdentity.version))."
+            }
+        } catch {
+            updateStatus = "Could not check for updates: \(error.localizedDescription)"
+        }
+    }
+
+    func openUpdatePage() {
+        if let updatePage { _ = NSWorkspace.shared.open(updatePage) }
     }
 
     /// Selected ids that no longer exist (e.g. a list was deleted on the iPhone).

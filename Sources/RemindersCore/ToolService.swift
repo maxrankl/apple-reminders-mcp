@@ -118,13 +118,15 @@ public final class ToolService: Sendable {
     }
 
     func listLists(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> ListListsOutput {
-        _ = try Arguments(raw, allowed: [])
+        let args = try Arguments(raw, allowed: ["include_completed_counts"])
+        let withCompleted = try args.bool("include_completed_counts") ?? false
         let lists = policy.visibleLists(try await store.lists())
             .sorted { ($0.title.lowercased(), $0.id) < ($1.title.lowercased(), $1.id) }
         var open: [String: Int] = [:]
         var done: [String: Int] = [:]
         if !lists.isEmpty {
-            for reminder in try await store.reminders(status: .all, listIds: lists.map(\.id)) {
+            // Loading the completed history can be slow in large libraries, so it is opt-in.
+            for reminder in try await store.reminders(status: withCompleted ? .all : .open, listIds: lists.map(\.id)) {
                 if reminder.completed {
                     done[reminder.listId, default: 0] += 1
                 } else {
@@ -133,28 +135,43 @@ public final class ToolService: Sendable {
             }
         }
         return ListListsOutput(
-            lists: lists.map { ListOutput($0, openCount: open[$0.id] ?? 0, completedCount: done[$0.id] ?? 0) },
+            lists: lists.map {
+                ListOutput(
+                    $0, openCount: open[$0.id] ?? 0, completedCount: withCompleted ? done[$0.id] ?? 0 : nil,
+                    writable: $0.allowsModifications && !policy.isReadOnly($0))
+            },
             allowlistActive: policy.config.hasListRestriction,
             now: codec.format(clock()),
             timeZone: codec.timeZone.identifier)
     }
 
-    struct ListRemindersOutput: Encodable {
+    struct ListRemindersOutput<Item: Encodable>: Encodable {
         let count: Int
         let truncated: Bool
-        let reminders: [ReminderOutput]
+        let reminders: [Item]
     }
 
-    func listReminders(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws
-        -> ListRemindersOutput
-    {
+    func listReminders(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> any Encodable {
         let args = try Arguments(
-            raw, allowed: ["list", "status", "due_before", "due_after", "search", "limit"])
+            raw,
+            allowed: [
+                "list", "status", "due_before", "due_after", "completed_after", "completed_before", "search",
+                "limit", "compact",
+            ])
 
-        let statusText = try args.string("status") ?? "open"
+        let completedAfter = try args.string("completed_after").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
+        let completedBefore = try args.string("completed_before").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
+        let byCompletion = completedAfter != nil || completedBefore != nil
+        let statusText = try args.string("status") ?? (byCompletion ? "completed" : "open")
         guard let status = ReminderStatusFilter(rawValue: statusText) else {
             throw ToolError(.invalidArgument, "'status' must be one of: open, completed, all.")
         }
+        if byCompletion && status == .open {
+            throw ToolError(
+                .invalidArgument,
+                "completed_after and completed_before only match completed reminders; use status 'completed'.")
+        }
+        let compact = try args.bool("compact") ?? false
         let limit = try args.integer("limit", range: 1...ToolCatalog.maxLimit) ?? ToolCatalog.defaultLimit
         let before = try args.string("due_before").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
         let after = try args.string("due_after").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
@@ -168,11 +185,23 @@ public final class ToolService: Sendable {
             lists = policy.visibleLists(allLists)
         }
         guard !lists.isEmpty else {
-            return ListRemindersOutput(count: 0, truncated: false, reminders: [])
+            return ListRemindersOutput<ReminderOutput>(count: 0, truncated: false, reminders: [])
         }
 
-        var reminders = try await store.reminders(status: status, listIds: lists.map(\.id))
-            .filter { policy.isVisible($0) }
+        var reminders: [ReminderRecord]
+        if byCompletion {
+            reminders = try await store.completedReminders(
+                listIds: lists.map(\.id), from: completedAfter, to: completedBefore)
+                .filter { r in
+                    guard r.completed, let done = r.completionDate else { return false }
+                    if let completedAfter, done < completedAfter { return false }
+                    if let completedBefore, done >= completedBefore { return false }
+                    return true
+                }
+        } else {
+            reminders = try await store.reminders(status: status, listIds: lists.map(\.id))
+        }
+        reminders = reminders.filter { policy.isVisible($0) }
 
         if before != nil || after != nil {
             reminders = reminders.filter { reminder in
@@ -189,10 +218,15 @@ public final class ToolService: Sendable {
             }
         }
 
-        reminders.sort(by: sortOrder(for: status))
+        reminders.sort(by: sortOrder(for: byCompletion ? .completed : status))
         let truncated = reminders.count > limit
-        let page = reminders.prefix(limit).map { ReminderOutput($0, codec: codec) }
-        return ListRemindersOutput(count: page.count, truncated: truncated, reminders: Array(page))
+        let page = reminders.prefix(limit)
+        if compact {
+            return ListRemindersOutput(
+                count: page.count, truncated: truncated, reminders: page.map { CompactReminderOutput($0, codec: codec) })
+        }
+        return ListRemindersOutput(
+            count: page.count, truncated: truncated, reminders: page.map { ReminderOutput($0, codec: codec) })
     }
 
     private func sortOrder(for status: ReminderStatusFilter) -> (ReminderRecord, ReminderRecord) -> Bool {
@@ -266,7 +300,7 @@ public final class ToolService: Sendable {
     func draft(from raw: [String: JSONValue], lists: [ListRecord], _ policy: AccessPolicy) throws -> ReminderDraft {
         let args = try Arguments(raw, allowed: Self.createKeys)
         let list = try policy.resolveList(try args.requiredString("list"), in: lists)
-        try requireModifiable(list)
+        try requireModifiable(list, policy)
         let title = try validatedTitle(try args.requiredString("title"))
         let due = try args.string("due").map { try codec.parse($0) }
 
@@ -452,11 +486,11 @@ public final class ToolService: Sendable {
 
         let lists = try await store.lists()
         if let current = lists.first(where: { $0.id == existing.listId }) {
-            try requireModifiable(current)
+            try requireModifiable(current, policy)
         }
         if let reference = try args.string("list") {
             let target = try policy.resolveList(reference, in: lists)
-            try requireModifiable(target)
+            try requireModifiable(target, policy)
             if target.id != existing.listId { patch.listId = target.id }
         }
 
@@ -491,7 +525,7 @@ public final class ToolService: Sendable {
         }
         let existing = try await findReminder(single!, policy)
         if let list = try await store.lists().first(where: { $0.id == existing.listId }) {
-            try requireModifiable(list)
+            try requireModifiable(list, policy)
         }
         let saved = try await store.setCompleted(id: existing.id, completed: completed)
         return ReminderEnvelope(reminder: ReminderOutput(saved, codec: codec))
@@ -504,7 +538,7 @@ public final class ToolService: Sendable {
         for id in ids {
             let reminder = try await findReminder(id, policy)
             if let list = lists.first(where: { $0.id == reminder.listId }) {
-                try requireModifiable(list)
+                try requireModifiable(list, policy)
             }
             if !resolved.contains(reminder.id) { resolved.append(reminder.id) }
         }
@@ -529,7 +563,7 @@ public final class ToolService: Sendable {
                     + "Call get_reminder to read the exact title.")
         }
         if let list = try await store.lists().first(where: { $0.id == existing.listId }) {
-            try requireModifiable(list)
+            try requireModifiable(list, policy)
         }
         try await store.delete(id: existing.id)
         return DeleteOutput(deleted: true, id: existing.id, title: existing.title)
@@ -560,10 +594,11 @@ public final class ToolService: Sendable {
                 + "sync; list the reminders again to get the current id.")
     }
 
-    private func requireModifiable(_ list: ListRecord) throws {
+    private func requireModifiable(_ list: ListRecord, _ policy: AccessPolicy) throws {
         if !list.allowsModifications {
             throw ToolError(.listNotWritable, "The list '\(list.title)' does not allow changes.")
         }
+        try policy.requireWritable(list)
     }
 
     private func validatedTitle(_ title: String) throws -> String {

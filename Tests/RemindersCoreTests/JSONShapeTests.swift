@@ -71,7 +71,7 @@ struct JSONShapeTests {
         let obj = (try? JSONValue.decodeObject(from: result.json)) ?? [:]
         #expect(
             result.text
-                == #"{"allowlist_active":true,"lists":[{"allows_modifications":true,"completed_count":1,"id":"L-thesis","open_count":2,"source":{"title":"iCloud","type":"caldav"},"title":"Masterarbeit"}],"now":"2027-01-15T09:00:00+01:00","time_zone":"Europe/Berlin"}"#
+                == #"{"allowlist_active":true,"lists":[{"allows_modifications":true,"completed_count":null,"id":"L-thesis","open_count":2,"source":{"title":"iCloud","type":"caldav"},"title":"Masterarbeit","writable":true}],"now":"2027-01-15T09:00:00+01:00","time_zone":"Europe/Berlin"}"#
         )
         #expect(obj["allowlist_active"] == .bool(true))
     }

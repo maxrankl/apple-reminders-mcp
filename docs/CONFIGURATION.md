@@ -6,10 +6,15 @@
 |---------|---------|--------|
 | Only allow the selected lists | **on, nothing selected** | Lists that aren't selected are invisible to every tool |
 | Read-only | off | All write tools return a `read_only` error |
+| Read only (next to each list) | off | That list can be read but not changed: creating, editing, completing, deleting or moving reminders into it returns `read_only`. `list_lists` shows it as `"writable": false` |
 | Allow deleting reminders | off | `delete_reminder` returns `delete_disabled` unless on |
 | Allow MCP clients to connect | off | Registers the on-demand background service |
 
 Changes take effect on the next tool call. You don't need to restart your AI app.
+
+### Check for updates
+
+**Diagnostics › Check for updates** asks GitHub for the latest release and, if it's newer, offers to open its release page. This is the only network request Reminders MCP ever makes: one anonymous HTTPS request to `api.github.com`, only when you click the button, without cookies. Nothing is downloaded or installed for you. To update, download the new release, replace the app in Applications and open it. Because releases aren't notarized, macOS then asks again for Reminders access and the background service.
 
 ## Environment variables (optional, in the client's config)
 
