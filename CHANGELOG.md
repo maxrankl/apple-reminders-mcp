@@ -4,10 +4,6 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Fixed
-
-- The list settings no longer cut off lists: the rows grow with the number of lists and scroll with the window, and each row has a standard checkbox.
-
 ### Added
 
 - MIT license (`LICENSE`) and `THIRD_PARTY_NOTICES.md` with the licenses of the bundled Swift packages. Both are copied into the app's `Contents/Resources/`.
