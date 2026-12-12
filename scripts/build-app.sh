@@ -13,14 +13,23 @@ BUNDLE_ID="io.github.maxrankl.reminders-mcp"
 AGENT_PLIST="io.github.maxrankl.reminders-mcp.agent.plist"
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 
-swift build -c release --arch arm64 --arch x86_64
-BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+# Build each architecture separately and merge with lipo (the multi-arch "--arch a --arch b"
+# mode uses a different build system that rejects per-target Swift language modes).
+BINARIES=()
+for ARCH in arm64 x86_64; do
+    TRIPLE="${ARCH}-apple-macosx13.0"
+    swift build -c release --triple "$TRIPLE"
+    BINARIES+=("$(swift build -c release --triple "$TRIPLE" --show-bin-path)/reminders-mcp")
+done
+mkdir -p build
+lipo -create "${BINARIES[@]}" -output build/reminders-mcp
+lipo -info build/reminders-mcp
 
 APP="build/${APP_NAME}.app"
 rm -rf "$APP" build/Reminders-MCP.zip
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Library/LaunchAgents" "$APP/Contents/Resources"
 
-cp "$BIN_DIR/reminders-mcp" "$APP/Contents/MacOS/reminders-mcp"
+cp build/reminders-mcp "$APP/Contents/MacOS/reminders-mcp"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 cp Support/LaunchAgent.plist "$APP/Contents/Library/LaunchAgents/$AGENT_PLIST"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
