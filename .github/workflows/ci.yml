@@ -22,7 +22,7 @@ jobs:
     container: swift:6.2-noble
     steps:
       # Third-party actions are pinned to full commit SHAs (Dependabot keeps them current).
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Fail instead of silently resolving different dependency versions than Package.resolved.
@@ -48,7 +48,7 @@ jobs:
     runs-on: macos-26
     steps:
       # Third-party actions are pinned to full commit SHAs (Dependabot keeps them current).
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: swift --version && sw_vers
@@ -78,7 +78,7 @@ jobs:
     permissions:
       contents: write  # create the release and upload the zip
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check that the tag matches the app version
