@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write  # only used to attach the app to a GitHub release for v* tags
+
+jobs:
+  linux:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - run: swift test
+      - name: MCP stdio smoke test (demo data)
+        run: |
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_lists","arguments":{}}}' \
+            | timeout 20 .build/debug/reminders-mcp --demo > out.jsonl
+          cat out.jsonl
+          grep -q '"delete_reminder"' out.jsonl
+          grep -q 'Masterarbeit' out.jsonl
+
+  macos:
+    name: Build, test and bundle the app (macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version && sw_vers
+      - run: swift build
+      - run: swift test
+      - run: scripts/build-app.sh
+      - name: Check the embedded Info.plist and bundle layout
+        run: |
+          otool -s __TEXT __info_plist ".build/debug/reminders-mcp" | head -3
+          ls -R "build/Reminders MCP.app"
+          "build/Reminders MCP.app/Contents/MacOS/reminders-mcp" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reminders-MCP
+          path: build/Reminders-MCP.zip
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" build/Reminders-MCP.zip --title "${GITHUB_REF_NAME}" --generate-notes || gh release upload "${GITHUB_REF_NAME}" build/Reminders-MCP.zip --clobber
