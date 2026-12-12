@@ -1,7 +1,7 @@
 import Foundation
 
 /// A Reminders list (an `EKCalendar` that holds reminders).
-public struct ListRecord: Sendable, Equatable {
+public struct ListRecord: Sendable, Equatable, Identifiable {
     public var id: String
     public var title: String
     public var sourceTitle: String

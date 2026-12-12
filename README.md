@@ -52,7 +52,7 @@ A build made on your own Mac opens without the Gatekeeper warning.
 In the app:
 
 1. **Grant access** to Reminders.
-2. **Tick the lists** your assistant may use, and mark any it may only read as **Read only**. Optionally make everything read-only or turn on **Allow deleting reminders**.
+2. **Set each list's access** to Hidden, Read or Read & write. Tick several lists to change them in one go. Optionally make everything read-only or turn on **Allow deleting reminders**.
 3. Turn on **Allow MCP clients to connect** and approve it if macOS asks (**System Settings › General › Login Items & Extensions**). Click **Test connection**.
 4. Under **Connect an MCP client**, pick your AI app and click **Add to …**, or copy the command shown.
 5. Restart your AI app and ask it about your reminders.

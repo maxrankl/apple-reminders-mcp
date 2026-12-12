@@ -199,3 +199,57 @@ public struct AppSettings: Sendable, Equatable, Codable {
         }
     }
 }
+
+/// What MCP clients may do with one list, as chosen in the app.
+public enum ListAccess: String, CaseIterable, Sendable {
+    /// Invisible to every tool.
+    case hidden
+    /// Visible, but no tool may change it.
+    case read
+    /// Visible and changeable (subject to the global read-only and delete switches).
+    case readWrite
+
+    public var label: String {
+        switch self {
+        case .hidden: return "Hidden"
+        case .read: return "Read"
+        case .readWrite: return "Read & write"
+        }
+    }
+}
+
+extension AppSettings {
+    /// The access level stored for a list.
+    public func access(for id: String) -> ListAccess {
+        if restrictLists && !allowedListIDs.contains(id) { return .hidden }
+        return readOnlyListIDs.contains(id) ? .read : .readWrite
+    }
+
+    /// Sets the access of several lists at once. `allListIDs` are the ids of every list the
+    /// app currently shows: hiding a list while "only allow the selected lists" is off turns
+    /// that switch on and keeps every other list as visible as it was.
+    public mutating func setAccess(_ access: ListAccess, for ids: [String], allListIDs: [String]) {
+        guard !ids.isEmpty else { return }
+        var allowed = Set(allowedListIDs)
+        var readOnlyIDs = Set(readOnlyListIDs)
+        if access == .hidden && !restrictLists {
+            restrictLists = true
+            allowed = Set(allListIDs)
+        }
+        for id in ids {
+            switch access {
+            case .hidden:
+                allowed.remove(id)
+                readOnlyIDs.remove(id)
+            case .read:
+                allowed.insert(id)
+                readOnlyIDs.insert(id)
+            case .readWrite:
+                allowed.insert(id)
+                readOnlyIDs.remove(id)
+            }
+        }
+        allowedListIDs = allowed.sorted()
+        readOnlyListIDs = readOnlyIDs.sorted()
+    }
+}
