@@ -10,7 +10,7 @@
 | Allow deleting reminders | off | `delete_reminder` returns `delete_disabled` unless on |
 | Allow MCP clients to connect | off | Registers the on-demand background service |
 
-To change several lists at once, tick the checkbox in front of each (or **Select all** above the table; ⌘-click and ⇧-click on rows work too) and click **Hidden**, **Read** or **Read & write** below it. A list that Reminders itself doesn't let you change (for example a subscribed list) shows as Read at most.
+To change several lists at once, tick the checkbox in front of each (or **Select all** above the lists; clicking a list name works too) and click **Hidden**, **Read** or **Read & write** below them. A list that Reminders itself doesn't let you change (for example a subscribed list) shows as Read at most.
 
 Changes take effect on the next tool call. You don't need to restart your AI app.
 
