@@ -43,7 +43,9 @@ jobs:
 
   macos:
     name: Build, test and bundle the app (macOS)
-    runs-on: macos-15
+    # macOS 26 ships Swift 6.2, the toolchain Package.resolved was produced with. (On macos-15,
+    # Swift 6.1 cannot use the pinned versions and silently resolved older ones.)
+    runs-on: macos-26
     steps:
       # Third-party actions are pinned to full commit SHAs (Dependabot keeps them current).
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -54,6 +56,8 @@ jobs:
       - run: swift build --force-resolved-versions
       - run: swift test --force-resolved-versions
       - run: scripts/build-app.sh
+        env:
+          SWIFT_BUILD_FLAGS: --force-resolved-versions
       - name: Check the embedded Info.plist and bundle layout
         run: |
           otool -s __TEXT __info_plist ".build/debug/reminders-mcp" | head -3

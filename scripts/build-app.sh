@@ -18,8 +18,9 @@ SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 BINARIES=()
 for ARCH in arm64 x86_64; do
     TRIPLE="${ARCH}-apple-macosx13.0"
-    swift build -c release --force-resolved-versions --triple "$TRIPLE"
-    BINARIES+=("$(swift build -c release --force-resolved-versions --triple "$TRIPLE" --show-bin-path)/reminders-mcp")
+    # shellcheck disable=SC2086  # SWIFT_BUILD_FLAGS is a list of flags (CI: --force-resolved-versions)
+    swift build -c release ${SWIFT_BUILD_FLAGS:-} --triple "$TRIPLE"
+    BINARIES+=("$(swift build -c release ${SWIFT_BUILD_FLAGS:-} --triple "$TRIPLE" --show-bin-path)/reminders-mcp")
 done
 mkdir -p build
 lipo -create "${BINARIES[@]}" -output build/reminders-mcp
