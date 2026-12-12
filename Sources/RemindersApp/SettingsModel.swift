@@ -136,14 +136,57 @@ final class SettingsModel: ObservableObject {
     func testConnection() async {
         busy = true
         defer { busy = false }
-        let client = AgentClient()
-        if let version = await client.ping() {
+        switch await AgentClient().ping() {
+        case .success(let version):
             agentReachable = true
             output = "The background service answered (version \(version))."
-        } else {
+        case .failure(let error):
             agentReachable = false
-            output = AgentClient.unavailableHint
+            output = "The background service did not answer: \(error.domain) \(error.code) "
+                + "(\(error.localizedDescription)).\nStatus: \(ServiceStatus.current().description)\n"
+                + "Try 'Re-register background service', then 'Collect diagnostics'."
         }
+    }
+
+    /// Unregisters and registers the agent again. Fixes a registration that still points to
+    /// an older copy or location of the app.
+    func reregisterAgent() async {
+        busy = true
+        defer { busy = false }
+        var log: [String] = []
+        do {
+            try await agent.unregister()
+            log.append("Unregistered the background service.")
+        } catch {
+            log.append("Unregister: \(error.localizedDescription) (ignored)")
+        }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        do {
+            try agent.register()
+            log.append("Registered the background service again.")
+        } catch {
+            log.append("Register failed: \((error as NSError).domain) \((error as NSError).code) (\(error.localizedDescription))")
+        }
+        agentStatus = agent.status
+        log.append("Status: \(ServiceStatus.current().description)")
+        if agentStatus == .requiresApproval {
+            log.append("Allow 'Reminders MCP' in System Settings > General > Login Items & Extensions, then click Test connection.")
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        output = log.joined(separator: "\n")
+    }
+
+    func collectDiagnostics() async {
+        busy = true
+        defer { busy = false }
+        output = "Collecting diagnostics…"
+        output = await Diagnostics.collect()
+        agentStatus = agent.status
+    }
+
+    func copyOutput() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(output, forType: .string)
     }
 
     // MARK: Claude Desktop
