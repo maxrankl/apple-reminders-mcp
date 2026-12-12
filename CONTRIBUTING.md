@@ -51,6 +51,7 @@ Useful while developing:
 - **Stable interface.** Tool names and JSON shapes are public. Add fields; don't rename or remove them.
 - **macOS 13 compatibility.** Guard newer APIs with `if #available`.
 - **Adding an MCP client:** add a case to `MCPClient` in `Sources/RemindersCore/MCPClients.swift` (display name, config path and format, optional Terminal command, docs link), cover it in `MCPClientsTests`, and document it in `docs/CLIENTS.md`. Link the client's official documentation in your pull request.
+- **Dependencies and licensing.** The project is MIT-licensed. Only add dependencies under permissive, MIT-compatible licenses (MIT, BSD, Apache 2.0), and update `THIRD_PARTY_NOTICES.md` when a package in `Package.resolved` is added or bumped. Don't paste code from other projects unless its license allows it and its notice is kept.
 - Write code, comments, commits and docs in English.
 
 ## Pull requests
