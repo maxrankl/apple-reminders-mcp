@@ -4,11 +4,13 @@
 
 | Setting | Default | Effect |
 |---------|---------|--------|
-| Only allow the selected lists | **on, nothing selected** | Lists that aren't selected are invisible to every tool |
-| Read-only | off | All write tools return a `read_only` error |
-| Read only (next to each list) | off | That list can be read but not changed: creating, editing, completing, deleting or moving reminders into it returns `read_only`. `list_lists` shows it as `"writable": false` |
+| Access, per list | **Hidden** | **Hidden**: invisible to every tool. **Read**: visible, but creating, editing, completing, deleting or moving reminders into it returns `read_only` (`list_lists` shows `"writable": false`). **Read & write**: full access, within the switches below |
+| Hide lists I haven't allowed, including new ones | **on** | When off, every list (including lists you create later) is visible, and you can only choose between Read and Read & write |
+| Read-only | off | All write tools return a `read_only` error, for every list |
 | Allow deleting reminders | off | `delete_reminder` returns `delete_disabled` unless on |
 | Allow MCP clients to connect | off | Registers the on-demand background service |
+
+To change several lists at once, select their rows in the table (⌘-click or ⇧-click, or **Select all**) and click **Hidden**, **Read** or **Read & write** below it. A list that Reminders itself doesn't let you change (for example a subscribed list) shows as Read at most.
 
 Changes take effect on the next tool call. You don't need to restart your AI app.
 

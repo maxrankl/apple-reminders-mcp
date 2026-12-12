@@ -98,63 +98,78 @@ struct SettingsView: View {
 
     private var listsSection: some View {
         Section("Lists MCP clients may access") {
-            Toggle("Only allow the selected lists", isOn: $model.settings.restrictLists)
+            Toggle("Hide lists I haven't allowed, including new ones", isOn: $model.settings.restrictLists)
             if model.authorization != .fullAccess {
                 Text("Grant access to see your lists.").foregroundStyle(.secondary)
             } else if model.lists.isEmpty {
                 Text("No reminder lists found.").foregroundStyle(.secondary)
             } else {
-                ForEach(groupedLists, id: \.0) { source, lists in
-                    Text(source.isEmpty ? "Lists" : source).font(.headline)
-                    ForEach(lists, id: \.id) { list in
-                        HStack {
-                            Toggle(
-                                isOn: Binding(
-                                    get: { !model.settings.restrictLists || model.isSelected(list) },
-                                    set: { model.setSelected(list, $0) })
-                            ) {
-                                HStack {
-                                    Text(list.title)
-                                    if !list.allowsModifications {
-                                        Text("read-only in Reminders").font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                            .disabled(!model.settings.restrictLists)
-                            Spacer()
-                            if list.allowsModifications
-                                && (!model.settings.restrictLists || model.isSelected(list))
-                            {
-                                Toggle(
-                                    "Read only",
-                                    isOn: Binding(
-                                        get: { model.settings.readOnly || model.isReadOnly(list) },
-                                        set: { model.setReadOnly(list, $0) })
-                                )
-                                .toggleStyle(.checkbox)
-                                .font(.caption)
-                                .disabled(model.settings.readOnly)
-                                .help("MCP clients can read this list but not change it.")
+                Table(model.sortedLists, selection: $model.selectedListIDs) {
+                    TableColumn("List") { list in
+                        HStack(spacing: 6) {
+                            Text(list.title)
+                            if !list.allowsModifications {
+                                Text("read-only in Reminders").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
+                    TableColumn("Account") { list in
+                        Text(list.sourceTitle.isEmpty ? "–" : list.sourceTitle).foregroundStyle(.secondary)
+                    }
+                    .width(min: 80, ideal: 110)
+                    TableColumn("Access") { list in
+                        Picker(
+                            "Access",
+                            selection: Binding(
+                                get: { model.access(list) },
+                                set: { model.setAccess($0, for: [list.id]) })
+                        ) {
+                            ForEach(ListAccess.allCases, id: \.self) { access in
+                                Text(access.label).tag(access)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .help(
+                            list.allowsModifications
+                                ? "Hidden: invisible to MCP clients. Read: visible, not changeable. Read & write: full access."
+                                : "Reminders doesn't allow changes to this list, so MCP clients can read it at most.")
+                    }
+                    .width(min: 130, ideal: 140)
+                }
+                .frame(minHeight: 150, idealHeight: CGFloat(min(model.lists.count, 8)) * 28 + 32)
+
+                HStack {
+                    Text(
+                        model.selectedListIDs.isEmpty
+                            ? "Select lists (⌘- or ⇧-click for several), then:"
+                            : "\(model.selectedListIDs.count) selected:"
+                    )
+                    .font(.callout).foregroundStyle(.secondary)
+                    ForEach(ListAccess.allCases, id: \.self) { access in
+                        Button(access.label) { model.setAccessForSelection(access) }
+                            .disabled(model.selectedListIDs.isEmpty)
+                    }
+                    Spacer()
+                    Button("Select all") { model.selectedListIDs = Set(model.lists.map(\.id)) }
+                    Button("None") { model.selectedListIDs = [] }
+                        .disabled(model.selectedListIDs.isEmpty)
+                }
+
+                if model.settings.readOnly {
+                    Text("Read-only is on for all lists (below), so Read & write currently acts as Read.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 if model.settings.restrictLists && model.settings.allowedListIDs.isEmpty {
-                    Text("No list is selected, so MCP clients cannot see any reminders.")
+                    Text("Every list is hidden, so MCP clients cannot see any reminders.")
                         .font(.footnote).foregroundStyle(.orange)
                 }
                 if model.staleSelections > 0 {
-                    Text("\(model.staleSelections) selected list(s) no longer exist and are ignored.")
+                    Text("\(model.staleSelections) allowed list(s) no longer exist and are ignored.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
-    }
-
-    private var groupedLists: [(String, [ListRecord])] {
-        Dictionary(grouping: model.lists, by: \.sourceTitle)
-            .map { ($0.key, $0.value) }
-            .sorted { $0.0 < $1.0 }
     }
 
     private var permissionsSection: some View {

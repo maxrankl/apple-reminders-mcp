@@ -20,6 +20,8 @@ final class SettingsModel: ObservableObject {
     @Published var selectedClient: MCPClient = .claudeDesktop
     @Published var output = ""
     @Published var busy = false
+    /// Rows selected in the lists table (⌘-click / ⇧-click for several).
+    @Published var selectedListIDs: Set<String> = []
     @Published var updateStatus: String?
     @Published var updatePage: URL?
 
@@ -83,24 +85,27 @@ final class SettingsModel: ObservableObject {
 
     // MARK: Lists
 
-    func isSelected(_ list: ListRecord) -> Bool {
-        settings.allowedListIDs.contains(list.id)
+    /// Lists sorted by account, then title, for the table.
+    var sortedLists: [ListRecord] {
+        lists.sorted {
+            ($0.sourceTitle.lowercased(), $0.title.lowercased(), $0.id)
+                < ($1.sourceTitle.lowercased(), $1.title.lowercased(), $1.id)
+        }
     }
 
-    func setSelected(_ list: ListRecord, _ selected: Bool) {
-        var ids = Set(settings.allowedListIDs)
-        if selected { ids.insert(list.id) } else { ids.remove(list.id) }
-        settings.allowedListIDs = ids.sorted()
+    /// The access MCP clients actually get: a list that Reminders itself doesn't let anyone
+    /// change shows as Read, whatever is stored.
+    func access(_ list: ListRecord) -> ListAccess {
+        let stored = settings.access(for: list.id)
+        return stored == .readWrite && !list.allowsModifications ? .read : stored
     }
 
-    func isReadOnly(_ list: ListRecord) -> Bool {
-        settings.readOnlyListIDs.contains(list.id)
+    func setAccess(_ access: ListAccess, for ids: [String]) {
+        settings.setAccess(access, for: ids, allListIDs: lists.map(\.id))
     }
 
-    func setReadOnly(_ list: ListRecord, _ readOnly: Bool) {
-        var ids = Set(settings.readOnlyListIDs)
-        if readOnly { ids.insert(list.id) } else { ids.remove(list.id) }
-        settings.readOnlyListIDs = ids.sorted()
+    func setAccessForSelection(_ access: ListAccess) {
+        setAccess(access, for: sortedLists.map(\.id).filter { selectedListIDs.contains($0) })
     }
 
     // MARK: Updates
