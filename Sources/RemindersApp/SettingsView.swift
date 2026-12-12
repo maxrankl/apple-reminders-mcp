@@ -42,7 +42,6 @@ struct SettingsView: View {
             }
             accessSection
             listsSection
-            permissionsSection
             connectionSection
             clientsSection
             diagnosticsSection
@@ -96,6 +95,9 @@ struct SettingsView: View {
         }
     }
 
+    private static let accountWidth: CGFloat = 110
+    private static let accessWidth: CGFloat = 140
+
     private var listsSection: some View {
         Section("Lists MCP clients may access") {
             Toggle("Hide lists I haven't allowed, including new ones", isOn: $model.settings.restrictLists)
@@ -118,29 +120,37 @@ struct SettingsView: View {
                     .help("Check or uncheck every list.")
                     Spacer()
                 }
-                Table(model.sortedLists, selection: $model.selectedListIDs) {
-                    TableColumn("") { list in
+                // Plain rows instead of a Table: a Table inside the scrolling Form gets a fixed
+                // height and clips its rows. Rows grow with the number of lists and scroll with
+                // the window.
+                HStack(spacing: 10) {
+                    Color.clear.frame(width: 18, height: 1)
+                    Text("List").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Account").frame(width: Self.accountWidth, alignment: .leading)
+                    Text("Access").frame(width: Self.accessWidth, alignment: .leading)
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                ForEach(model.sortedLists) { list in
+                    HStack(spacing: 10) {
                         Toggle(
                             "Select \(list.title)",
                             isOn: Binding(get: { model.isChecked(list) }, set: { model.setChecked(list, $0) })
                         )
                         .toggleStyle(.checkbox)
                         .labelsHidden()
-                    }
-                    .width(22)
-                    TableColumn("List") { list in
+                        .frame(width: 18)
                         HStack(spacing: 6) {
-                            Text(list.title)
+                            Text(list.title).lineLimit(1).truncationMode(.tail)
                             if !list.allowsModifications {
                                 Text("read-only in Reminders").font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                    }
-                    TableColumn("Account") { list in
-                        Text(list.sourceTitle.isEmpty ? "–" : list.sourceTitle).foregroundStyle(.secondary)
-                    }
-                    .width(min: 80, ideal: 110)
-                    TableColumn("Access") { list in
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.setChecked(list, !model.isChecked(list)) }
+                        Text(list.sourceTitle.isEmpty ? "–" : list.sourceTitle)
+                            .foregroundStyle(.secondary).lineLimit(1)
+                            .frame(width: Self.accountWidth, alignment: .leading)
                         Picker(
                             "Access",
                             selection: Binding(
@@ -153,14 +163,13 @@ struct SettingsView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        .frame(width: Self.accessWidth)
                         .help(
                             list.allowsModifications
                                 ? "Hidden: invisible to MCP clients. Read: visible, not changeable. Read & write: full access."
                                 : "Reminders doesn't allow changes to this list, so MCP clients can read it at most.")
                     }
-                    .width(min: 130, ideal: 140)
                 }
-                .frame(minHeight: 150, idealHeight: CGFloat(min(model.lists.count, 8)) * 28 + 32)
 
                 HStack {
                     Text(
@@ -175,13 +184,7 @@ struct SettingsView: View {
                     }
                     Spacer()
                 }
-                Text("Tip: clicking rows with ⌘ or ⇧ checks several lists too.")
-                    .font(.footnote).foregroundStyle(.secondary)
 
-                if model.settings.readOnly {
-                    Text("Read-only is on for all lists (below), so Read & write currently acts as Read.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
                 if model.settings.restrictLists && model.settings.allowedListIDs.isEmpty {
                     Text("Every list is hidden, so MCP clients cannot see any reminders.")
                         .font(.footnote).foregroundStyle(.orange)
@@ -191,16 +194,12 @@ struct SettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-        }
-    }
-
-    private var permissionsSection: some View {
-        Section("What MCP clients may do") {
-            Toggle("Read-only (no creating, editing, completing or deleting)", isOn: $model.settings.readOnly)
             Toggle("Allow deleting reminders", isOn: $model.settings.allowDelete)
-                .disabled(model.settings.readOnly)
-            Text("Deleting always requires the exact reminder title as confirmation.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(
+                "Applies to lists set to Read & write. Off: MCP clients can complete reminders but not "
+                    + "delete them. Deleting always requires the exact reminder title as confirmation."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
         }
     }
 

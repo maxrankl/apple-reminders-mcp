@@ -23,7 +23,7 @@ Every tool takes a JSON object that is validated against a strict JSON Schema (`
 
 **CompactReminder** (`list_reminders` with `compact: true`): `id`, `title`, `list` (the list's title), `due`, `priority`, `completed`, `repeats`. It's meant for overviews and costs a fraction of the tokens; use `get_reminder` for every field.
 
-In `list_lists`, `writable` says whether MCP clients may change the list: Reminders allows changes, and neither the whole server nor this list is set to read-only in the app. `completed_count` is `null` unless `include_completed_counts` is true, because counting completed reminders loads the whole history, which is slow in large libraries.
+In `list_lists`, `writable` says whether MCP clients may change the list: Reminders allows changes, and the list is set to Read & write in the app, and the client isn't limited with `REMINDERS_MCP_READONLY`. `completed_count` is `null` unless `include_completed_counts` is true, because counting completed reminders loads the whole history, which is slow in large libraries.
 
 `completed_after` (inclusive) and `completed_before` (exclusive) filter by completion date, for example *"What did I get done this week?"*. They imply `status: "completed"`, and are rejected with `status: "open"`. EventKit applies the date range itself, so the old history isn't loaded.
 
@@ -82,7 +82,7 @@ Every error is returned as a tool result with `isError: true` and the body `{"er
 | Code | Meaning |
 |------|---------|
 | `access_denied` | macOS has not granted Reminders access to the app |
-| `read_only` | The server is in read-only mode (app setting or `REMINDERS_MCP_READONLY`), or the user made this list read-only in the app |
+| `read_only` | The user set this list to Read in the app, or the client's config sets `REMINDERS_MCP_READONLY` |
 | `delete_disabled` | Deleting is switched off in the app (or with `REMINDERS_MCP_ALLOW_DELETE=0`) |
 | `list_not_allowed` | The list exists but is not among the lists the user allowed |
 | `list_not_writable` | The list is read-only in Reminders (for example a subscribed or shared list) |

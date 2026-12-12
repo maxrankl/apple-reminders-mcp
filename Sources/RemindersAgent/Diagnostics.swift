@@ -94,6 +94,8 @@ public enum Diagnostics {
         } else if !bundlePath.hasPrefix("/Applications/") {
             lines.append("NOTE: the app is not in /Applications.")
         }
+        lines.append(
+            "Background service registered for this build: \(AgentRegistration.isStale() ? "NO (or unknown)" : "yes")")
         if hasQuarantine(bundlePath) {
             lines.append("NOTE: the app still carries the download quarantine flag.")
         }
@@ -115,7 +117,14 @@ public enum Diagnostics {
 
         lines.append("")
         lines.append("launchd job (launchctl print, read-only):")
-        lines.append(launchctlPrint())
+        let job = launchctlPrint()
+        lines.append(job)
+        if job.contains("spawn failed") || job.contains("exit code = 78") {
+            lines.append(
+                "PROBLEM: launchd can't start the background service, usually because it is still "
+                    + "registered for an older build of the app. Click 'Re-register background service' "
+                    + "(the app also does this by itself after an update), then 'Test connection'.")
+        }
         lines.append("")
         lines.append("Last log lines (\(Log.fileURL.path)):")
         lines.append(Log.tail(lines: 30))

@@ -12,13 +12,16 @@ All notable changes to this project are documented here. The format follows [Kee
 - `create_reminders` creates up to 50 reminders in one call, and `set_completed` accepts `ids` for up to 50 reminders. Both are all-or-nothing.
 - `list_lists` returns the Mac's current local time (`now`) and `time_zone`, so relative dates like "tomorrow" resolve correctly.
 - Reminder output gains `alarms`, `alert_minutes_before` and `recurrence_rule`.
-- Access per list: the app's lists are now a table with one **Access** menu per list (Hidden, Read, Read & write). Tick several lists (or **Select all**) to set their access in one go. Read lists can be read but not changed; `list_lists` reports this as `writable`. Existing selections carry over unchanged.
+- Access per list: every list in the app has a checkbox and an **Access** menu (Hidden, Read, Read & write). Tick several lists (or **Select all**) to set their access in one go. Read lists can be read but not changed; `list_lists` reports this as `writable`. Existing selections carry over unchanged.
 - `list_reminders` takes `compact: true` for a short shape per reminder (id, title, list, due, priority, completed, repeats), and `completed_after` / `completed_before` to filter by completion date. EventKit applies that date range itself.
 - **Check for updates** button in the app: one HTTPS request to GitHub, only when clicked, which opens the release page if a newer version exists. Nothing is downloaded or installed automatically, and the MCP server itself stays offline.
 - The self-test checks alarms, recurrence and the batch tools, and reports what completing a repeating reminder does on this Mac.
 
 ### Changed
 
+- The app's global **Read-only** switch is gone: access is set per list. A read-only setting from 0.1 is converted the first time the app shows your lists (every visible list becomes Read). `REMINDERS_MCP_READONLY=1` still works per client. **Allow deleting reminders** now sits directly under the lists.
+- After an update, the app registers the background service again by itself. Before, launchd could keep refusing to start the agent of the replaced build (*spawn failed*, exit code 78), and MCP clients waited forever. **Test connection** also re-registers once before reporting a failure, and **Collect diagnostics** points out this case.
+- The MCP bridge fails within about 5 seconds with a clear message when the background service can't be reached, instead of waiting 60 seconds on every call.
 - `list_lists` no longer loads the completed history: `completed_count` is `null` unless you pass `include_completed_counts: true`.
 
 ### Fixed

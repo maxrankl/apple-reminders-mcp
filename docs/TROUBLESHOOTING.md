@@ -8,7 +8,7 @@
 | "Add to …" says the file isn't plain JSON | Your config file contains comments. Use **Copy configuration** and paste the entry by hand |
 | A list is missing | It isn't selected in the app, or it's excluded by `REMINDERS_MCP_LISTS` |
 | `not_found` for an id that worked before | The local id changed after a full sync. List the reminders again |
-| Everything stopped working after an update | Ad-hoc signed builds count as a new app after an update: re-grant Reminders access, re-approve the background service, and restart your AI app |
+| Everything stopped working after an update, or the AI app waits forever for a tool | Open **Reminders MCP** once after every update: it registers the background service again for the new build (launchd refuses to start the old registration, *spawn failed / exit code 78* in the diagnostics). Then restart your AI app. If it still fails, click **Re-register background service**, re-grant Reminders access if asked, and **Test connection** |
 | Where are the logs? | `~/Library/Logs/Reminders MCP/reminders-mcp.log` (never contains reminder notes). **Collect diagnostics** shows the last lines |
 | Start over | Remove **Reminders MCP** in Privacy & Security › Reminders and in Login Items, then open the app again |
 
