@@ -36,7 +36,7 @@ struct SettingsView: View {
                 Section {
                     Label(
                         "Move Reminders MCP.app to the Applications folder and open it from there before "
-                            + "connecting Claude. The Claude configuration points to the app's location.",
+                            + "connecting an MCP client. The client configuration points to the app's location.",
                         systemImage: "exclamationmark.triangle")
                 }
             }
@@ -44,7 +44,7 @@ struct SettingsView: View {
             listsSection
             permissionsSection
             connectionSection
-            claudeSection
+            clientsSection
             diagnosticsSection
             Section {
                 Text(
@@ -166,21 +166,72 @@ struct SettingsView: View {
         }
     }
 
-    private var claudeSection: some View {
-        Section("Claude Desktop") {
-            if model.claudeConfiguredForThisApp {
-                Label("Configured. Quit and reopen Claude after changes.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Button("Remove from Claude Desktop") { model.removeFromClaudeDesktop() }
-            } else {
-                if let other = model.claudeCommand {
-                    Text("Claude points to a different copy: \(other)").font(.footnote)
+    private var clientsSection: some View {
+        Section("Connect an MCP client") {
+            Picker("Client", selection: $model.selectedClient) {
+                ForEach(MCPClient.allCases) { client in
+                    Text(client.displayName).tag(client)
                 }
-                Button("Add to Claude Desktop") { model.addToClaudeDesktop() }
             }
-            Button("Copy configuration snippet") { model.copySnippet() }
-            Text("For other MCP clients, use this command: \(model.executablePath) --stdio")
-                .font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+            let client = model.selectedClient
+            Text(client.summary).font(.footnote).foregroundStyle(.secondary)
+            clientStatus(client)
+            HStack {
+                switch model.state(of: client) {
+                case .configured:
+                    Button("Remove from \(client.displayName)") { model.removeServer(from: client) }
+                case .notConfigured, .otherCopy:
+                    Button("Add to \(client.displayName)") { model.addServer(to: client) }
+                case .notInstalled, .manual:
+                    EmptyView()
+                }
+                if model.terminalCommand(for: client) != nil {
+                    Button("Copy Terminal command") { model.copyTerminalCommand(for: client) }
+                }
+                Button("Copy configuration") { model.copySnippet(for: client) }
+                if client.configURL(home: SettingsModel.home) != nil {
+                    Button("Show file") { model.revealConfig(of: client) }
+                        .disabled(model.state(of: client) == .notInstalled)
+                }
+                Button("Setup guide") { model.openDocumentation(for: client) }
+            }
+            if let command = model.terminalCommand(for: client) {
+                Text(command)
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+            } else {
+                Text(model.snippet(for: client))
+                    .font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            if !model.configuredClients.isEmpty {
+                Text("Connected: " + model.configuredClients.map(\.displayName).joined(separator: ", "))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func clientStatus(_ client: MCPClient) -> some View {
+        switch model.state(of: client) {
+        case .configured:
+            Label("Configured for this copy of the app.", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .otherCopy(let other):
+            Label("Points to a different copy: \(other)", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        case .notConfigured:
+            Label("Not configured yet.", systemImage: "circle")
+                .foregroundStyle(.secondary)
+        case .notInstalled:
+            Label(
+                "\(client.displayName) does not seem to be installed (no configuration folder). "
+                    + "Install and open it once, or copy the configuration.",
+                systemImage: "questionmark.circle"
+            )
+            .foregroundStyle(.secondary)
+        case .manual:
+            EmptyView()
         }
     }
 

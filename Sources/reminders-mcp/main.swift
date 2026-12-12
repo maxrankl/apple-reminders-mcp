@@ -19,6 +19,7 @@ import RemindersEventKit
 //   --self-test        Runs create → update → complete → delete in the throwaway list MCP-Test.
 //   --feature-probe    Reports which reminder features EventKit exposes.
 //   --demo             MCP server with built-in sample data; never touches Reminders.
+//   --client-config    Prints the configuration for an MCP client (see MCPClients.swift).
 
 let usage = """
     reminders-mcp \(AppIdentity.version): local MCP server for Apple Reminders.
@@ -30,10 +31,12 @@ let usage = """
       reminders-mcp --self-test     run the integration test in the list MCP-Test
       reminders-mcp --feature-probe report which features EventKit exposes
       reminders-mcp --demo          run the MCP server with sample data only
+      reminders-mcp --client-config [client]
+                                    print the setup for an MCP client (no client: list them)
       reminders-mcp --version | --help
 
     Environment (optional, can only restrict further what the app allows):
-      REMINDERS_MCP_LISTS=Masterarbeit,…   only these list titles
+      REMINDERS_MCP_LISTS=Work,Errands…   only these list titles
       REMINDERS_MCP_READONLY=1             disable all write tools
       REMINDERS_MCP_ALLOW_DELETE=0         force delete_reminder off
       REMINDERS_MCP_DIRECT=1               --stdio without the background agent (the process
@@ -61,6 +64,23 @@ case "--help", "-h":
 
 case "--version":
     print(AppIdentity.version)
+    exit(0)
+
+case "--client-config":
+    // The executable path MCP clients should start: this binary, resolved to an absolute path.
+    let executable = Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? CommandLine.arguments[0]
+    guard arguments.count > 1, let client = MCPClient(rawValue: arguments[1]) else {
+        print("Usage: reminders-mcp --client-config <client>\n\nClients:")
+        for client in MCPClient.allCases {
+            print("  \(client.rawValue.padding(toLength: 16, withPad: " ", startingAt: 0)) \(client.displayName)")
+        }
+        exit(arguments.count > 1 ? 2 : 0)
+    }
+    print("\(client.displayName)\n\(client.summary)\n")
+    if let path = client.relativeConfigPath { print("Config file: ~/\(path)\n") }
+    if let command = client.terminalCommand(executable: executable) { print("Terminal command:\n\(command)\n") }
+    print("Configuration:\n\(client.snippet(executable: executable))")
+    if let docs = client.documentationURL { print("\nSetup guide: \(docs)") }
     exit(0)
 
 case "--demo":

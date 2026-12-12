@@ -16,7 +16,8 @@ final class SettingsModel: ObservableObject {
     }
     @Published var agentStatus: SMAppService.Status
     @Published var agentReachable: Bool?
-    @Published var claudeCommand: String?
+    @Published var configuredCommands: [MCPClient: String] = [:]
+    @Published var selectedClient: MCPClient = .claudeDesktop
     @Published var output = ""
     @Published var busy = false
 
@@ -27,7 +28,7 @@ final class SettingsModel: ObservableObject {
         authorization = EventKitReminderStore.currentAuthorization()
         settings = AppSettings.load(from: .standard)
         agentStatus = SMAppService.agent(plistName: AppIdentity.launchAgentPlistName).status
-        claudeCommand = Self.readClaudeCommand()
+        configuredCommands = Self.readConfiguredCommands()
         Task { await reloadLists() }
     }
 
@@ -51,7 +52,7 @@ final class SettingsModel: ObservableObject {
     func refreshAll() async {
         authorization = EventKitReminderStore.currentAuthorization()
         agentStatus = agent.status
-        claudeCommand = Self.readClaudeCommand()
+        refreshClients()
         await reloadLists()
     }
 
@@ -185,60 +186,131 @@ final class SettingsModel: ObservableObject {
     }
 
     func copyOutput() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(output, forType: .string)
+        copyToClipboard(output)
     }
 
-    // MARK: Claude Desktop
+    // MARK: MCP clients
 
-    static func readClaudeCommand() -> String? {
-        ClaudeDesktopConfig.installedCommand(in: try? Data(contentsOf: ClaudeDesktopConfig.fileURL()))
+    enum ClientState: Equatable {
+        /// Set up with a Terminal command or by hand; the app cannot check it.
+        case manual
+        /// The client's config folder does not exist, so it is probably not installed.
+        case notInstalled
+        case notConfigured
+        case configured
+        /// Configured, but for a different copy of the app.
+        case otherCopy(String)
     }
 
-    var claudeConfiguredForThisApp: Bool {
-        claudeCommand == executablePath
+    static let home = FileManager.default.homeDirectoryForCurrentUser
+
+    static func readConfiguredCommands() -> [MCPClient: String] {
+        var result: [MCPClient: String] = [:]
+        for client in MCPClient.allCases {
+            guard let url = client.configURL(home: home) else { continue }
+            if let command = MCPClientConfig.installedCommand(client, in: try? Data(contentsOf: url)) {
+                result[client] = command
+            }
+        }
+        return result
     }
 
-    func addToClaudeDesktop() {
-        editClaudeConfig { try ClaudeDesktopConfig.installing(into: $0, command: self.executablePath) }
-        output = claudeConfiguredForThisApp
-            ? "Added to Claude Desktop. Quit and reopen Claude to load it."
-            : output
+    func refreshClients() {
+        configuredCommands = Self.readConfiguredCommands()
     }
 
-    func removeFromClaudeDesktop() {
-        editClaudeConfig { try ClaudeDesktopConfig.removing(from: $0) }
-        if claudeCommand == nil { output = "Removed from Claude Desktop. Quit and reopen Claude." }
+    func state(of client: MCPClient) -> ClientState {
+        guard let url = client.configURL(home: Self.home) else { return .manual }
+        if let command = configuredCommands[client] {
+            return command == executablePath ? .configured : .otherCopy(command)
+        }
+        let folder = url.deletingLastPathComponent().path
+        if !client.createsMissingFolder && !FileManager.default.fileExists(atPath: folder) {
+            return .notInstalled
+        }
+        return .notConfigured
     }
 
-    private func editClaudeConfig(_ transform: (Data?) throws -> Data) {
-        let url = ClaudeDesktopConfig.fileURL()
+    /// Clients whose config already points to this app, for the summary line.
+    var configuredClients: [MCPClient] {
+        MCPClient.allCases.filter { state(of: $0) == .configured }
+    }
+
+    func addServer(to client: MCPClient) {
+        if editConfig(of: client, { try MCPClientConfig.installing(client, into: $0, executable: self.executablePath) }) {
+            output = "Added Reminders MCP to \(client.displayName). Restart \(client.displayName) (or reload its MCP servers) to load it."
+        }
+    }
+
+    func removeServer(from client: MCPClient) {
+        if editConfig(of: client, { try MCPClientConfig.removing(client, from: $0) }) {
+            output = "Removed Reminders MCP from \(client.displayName). Restart it to unload the server."
+        }
+    }
+
+    /// Writes the client's config file after making a backup copy next to it.
+    @discardableResult
+    private func editConfig(of client: MCPClient, _ transform: (Data?) throws -> Data) -> Bool {
+        guard let url = client.configURL(home: Self.home) else { return false }
         let fm = FileManager.default
+        defer { refreshClients() }
         do {
             let existing = fm.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
             let updated = try transform(existing)
+            if updated == existing { return true }
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             if existing != nil {
                 let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-                let backup = url.deletingLastPathComponent()
-                    .appendingPathComponent("claude_desktop_config.backup-\(stamp).json")
+                let name = url.deletingPathExtension().lastPathComponent
+                let ext = url.pathExtension.isEmpty ? "" : ".\(url.pathExtension)"
+                let backup = url.deletingLastPathComponent().appendingPathComponent("\(name).backup-\(stamp)\(ext)")
                 try fm.copyItem(at: url, to: backup)
             }
             try updated.write(to: url, options: .atomic)
+            return true
         } catch {
-            output = "Could not update Claude Desktop's configuration: \(error)"
+            output = "Could not update the configuration of \(client.displayName) (\(url.path)): \(error)"
+            return false
         }
-        claudeCommand = Self.readClaudeCommand()
     }
 
-    var configSnippet: String {
-        ClaudeDesktopConfig.snippet(command: executablePath)
+    func snippet(for client: MCPClient) -> String {
+        client.snippet(executable: executablePath)
     }
 
-    func copySnippet() {
+    func terminalCommand(for client: MCPClient) -> String? {
+        client.terminalCommand(executable: executablePath)
+    }
+
+    func copySnippet(for client: MCPClient) {
+        copyToClipboard(snippet(for: client))
+        output = "Configuration for \(client.displayName) copied to the clipboard."
+    }
+
+    func copyTerminalCommand(for client: MCPClient) {
+        guard let command = terminalCommand(for: client) else { return }
+        copyToClipboard(command)
+        output = "Command copied. Paste it into Terminal and press Return."
+    }
+
+    func revealConfig(of client: MCPClient) {
+        guard let url = client.configURL(home: Self.home) else { return }
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url.deletingLastPathComponent())
+        }
+    }
+
+    func openDocumentation(for client: MCPClient) {
+        if let link = client.documentationURL, let url = URL(string: link) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func copyToClipboard(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(configSnippet, forType: .string)
-        output = "Configuration snippet copied to the clipboard."
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     // MARK: Diagnostics
