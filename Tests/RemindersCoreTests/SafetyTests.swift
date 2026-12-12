@@ -134,7 +134,7 @@ struct SafetyTests {
         return nil
     }
 
-    @Test(arguments: ["create_reminder", "update_reminder", "set_completed", "delete_reminder"])
+    @Test(arguments: ["create_reminder", "create_reminders", "update_reminder", "set_completed", "delete_reminder"])
     func readOnlyBlocksEveryWriteTool(_ tool: String) async {
         let store = InMemoryReminderStore()
         await store.seed(ReminderRecord(id: "R1", listId: "L-thesis", listTitle: "Masterarbeit", title: "Write intro"))

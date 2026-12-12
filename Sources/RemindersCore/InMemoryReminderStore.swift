@@ -45,13 +45,28 @@ public actor InMemoryReminderStore: ReminderStore {
     public func lists() async throws -> [ListRecord] { listRecords }
 
     public func reminders(status: ReminderStatusFilter, listIds: [String]) async throws -> [ReminderRecord] {
-        items.values.filter { r in
+        fetches[status, default: 0] += 1
+        return items.values.filter { r in
             guard listIds.contains(r.listId) else { return false }
             switch status {
             case .open: return !r.completed
             case .completed: return r.completed
             case .all: return true
             }
+        }
+    }
+
+    /// Number of fetches per status, for tests (e.g. that counts skip completed history).
+    var fetches: [ReminderStatusFilter: Int] = [:]
+    var completedRangeFetches = 0
+
+    public func completedReminders(listIds: [String], from: Date?, to: Date?) async throws -> [ReminderRecord] {
+        completedRangeFetches += 1
+        return items.values.filter { r in
+            guard listIds.contains(r.listId), r.completed, let done = r.completionDate else { return false }
+            if let from, done < from { return false }
+            if let to, done >= to { return false }
+            return true
         }
     }
 
@@ -70,9 +85,34 @@ public actor InMemoryReminderStore: ReminderStore {
         let record = ReminderRecord(
             id: id, externalId: "X-\(id)", listId: list.id, listTitle: list.title, title: draft.title,
             notes: draft.notes, due: draft.due, priority: draft.priority ?? 0, url: draft.url,
-            creationDate: Date(timeIntervalSince1970: 1_800_000_000), modificationDate: Date(timeIntervalSince1970: 1_800_000_000))
+            creationDate: Date(timeIntervalSince1970: 1_800_000_000), modificationDate: Date(timeIntervalSince1970: 1_800_000_000),
+            alarms: draft.alarmDates.map { AlarmInfo(.absolute($0)) },
+            recurrence: draft.recurrence.map { [$0] } ?? [])
         items[id] = record
         return record
+    }
+
+    /// Number of batch calls, for tests.
+    var batchCount = 0
+    /// When set, a batch fails on this title after validating, to test that nothing is saved.
+    var failBatchOnTitle: String?
+
+    public func setFailBatchOnTitle(_ title: String?) { failBatchOnTitle = title }
+
+    public func create(_ drafts: [ReminderDraft]) async throws -> [ReminderRecord] {
+        batchCount += 1
+        let snapshot = (items, nextId)
+        var saved: [ReminderRecord] = []
+        do {
+            for draft in drafts {
+                if draft.title == failBatchOnTitle { throw ToolError(.storeError, "simulated failure") }
+                saved.append(try await create(draft))
+            }
+        } catch {
+            (items, nextId) = snapshot  // all or nothing, like the EventKit commit
+            throw error
+        }
+        return saved
     }
 
     public func update(id: String, patch: ReminderPatch) async throws -> ReminderRecord {
@@ -94,6 +134,19 @@ public actor InMemoryReminderStore: ReminderStore {
         case .set(let v): r.url = v
         }
         if let p = patch.priority { r.priority = p }
+        switch patch.alarmDates {
+        case .unchanged: break
+        case .clear: r.alarms.removeAll { $0.isTimeBased }
+        case .set(let dates):
+            r.alarms.removeAll { $0.isTimeBased }
+            r.alarms += dates.map { AlarmInfo(.absolute($0)) }
+        }
+        r.hasAlarms = !r.alarms.isEmpty
+        switch patch.recurrence {
+        case .unchanged: break
+        case .clear: r.recurrence = []
+        case .set(let rule): r.recurrence = [rule]
+        }
         if let listId = patch.listId, let list = listRecords.first(where: { $0.id == listId }) {
             r.listId = list.id
             r.listTitle = list.title
@@ -108,6 +161,19 @@ public actor InMemoryReminderStore: ReminderStore {
         r.completionDate = completed ? Date(timeIntervalSince1970: 1_800_000_100) : nil
         items[id] = r
         return r
+    }
+
+    public func setCompleted(ids: [String], completed: Bool) async throws -> [ReminderRecord] {
+        batchCount += 1
+        let snapshot = items
+        do {
+            var saved: [ReminderRecord] = []
+            for id in ids { saved.append(try await setCompleted(id: id, completed: completed)) }
+            return saved
+        } catch {
+            items = snapshot
+            throw error
+        }
     }
 
     public func delete(id: String) async throws {
@@ -127,7 +193,9 @@ public actor InMemoryReminderStore: ReminderStore {
             due: .date(year: today.year ?? 2027, month: today.month ?? 1, day: today.day ?? 1), priority: 1))
         await store.seed(ReminderRecord(
             id: "demo-2", externalId: "demo-ext-2", listId: "L-work", listTitle: "Work",
-            title: "Email the team", due: .dateTime(Date().addingTimeInterval(7200)), priority: 5))
+            title: "Email the team", due: .dateTime(Date().addingTimeInterval(7200)), priority: 5,
+            alarms: [AlarmInfo(.absolute(Date().addingTimeInterval(7200 - 900)))],
+            recurrence: [RecurrenceInfo(frequency: .weekly, daysOfWeek: [2])]))
         await store.seed(ReminderRecord(
             id: "demo-3", externalId: "demo-ext-3", listId: "L-private", listTitle: "Private",
             title: "Buy milk", completed: true, completionDate: Date().addingTimeInterval(-3600)))

@@ -38,6 +38,20 @@ public struct AccessPolicy: Sendable {
         }
     }
 
+    /// True when MCP clients may not change this list: global read-only or the list's own switch.
+    public func isReadOnly(_ list: ListRecord) -> Bool {
+        config.readOnly || config.readOnlyListIDs.contains(list.id)
+    }
+
+    public func requireWritable(_ list: ListRecord) throws {
+        if config.readOnlyListIDs.contains(list.id) {
+            throw ToolError(
+                .readOnly,
+                "The list '\(list.title)' is read-only for MCP clients (set in the Reminders MCP app). "
+                    + "Reading it works; ask the user to allow changes or use another list.")
+        }
+    }
+
     public func requireDeleteAllowed() throws {
         try requireWritable(tool: "delete_reminder")
         if !config.allowDelete {

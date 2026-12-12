@@ -31,6 +31,8 @@ public struct ToolResult: Sendable, Equatable {
 public final class ToolService: Sendable {
     public let store: any ReminderStore
     public let codec: DateCodec
+    /// The current time; injectable for tests.
+    public let clock: @Sendable () -> Date
 
     static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -38,9 +40,13 @@ public final class ToolService: Sendable {
         return encoder
     }()
 
-    public init(store: any ReminderStore, codec: DateCodec = DateCodec()) {
+    public init(
+        store: any ReminderStore, codec: DateCodec = DateCodec(),
+        clock: @escaping @Sendable () -> Date = { Date() }
+    ) {
         self.store = store
         self.codec = codec
+        self.clock = clock
     }
 
     /// Entry point used by the protocol layer. Never throws; every failure becomes an
@@ -70,6 +76,7 @@ public final class ToolService: Sendable {
             case .listReminders: output = try await listReminders(arguments, policy)
             case .getReminder: output = try await getReminder(arguments, policy)
             case .createReminder: output = try await createReminder(arguments, policy)
+            case .createReminders: output = try await createReminders(arguments, policy)
             case .updateReminder: output = try await updateReminder(arguments, policy)
             case .setCompleted: output = try await setCompleted(arguments, policy)
             case .deleteReminder: output = try await deleteReminder(arguments, policy)
@@ -99,20 +106,27 @@ public final class ToolService: Sendable {
     struct ListListsOutput: Encodable {
         let lists: [ListOutput]
         let allowlistActive: Bool
+        /// The Mac's current local time, so the model can resolve "today" or "tomorrow".
+        let now: String
+        let timeZone: String
         enum CodingKeys: String, CodingKey {
             case lists
             case allowlistActive = "allowlist_active"
+            case now
+            case timeZone = "time_zone"
         }
     }
 
     func listLists(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> ListListsOutput {
-        _ = try Arguments(raw, allowed: [])
+        let args = try Arguments(raw, allowed: ["include_completed_counts"])
+        let withCompleted = try args.bool("include_completed_counts") ?? false
         let lists = policy.visibleLists(try await store.lists())
             .sorted { ($0.title.lowercased(), $0.id) < ($1.title.lowercased(), $1.id) }
         var open: [String: Int] = [:]
         var done: [String: Int] = [:]
         if !lists.isEmpty {
-            for reminder in try await store.reminders(status: .all, listIds: lists.map(\.id)) {
+            // Loading the completed history can be slow in large libraries, so it is opt-in.
+            for reminder in try await store.reminders(status: withCompleted ? .all : .open, listIds: lists.map(\.id)) {
                 if reminder.completed {
                     done[reminder.listId, default: 0] += 1
                 } else {
@@ -121,26 +135,43 @@ public final class ToolService: Sendable {
             }
         }
         return ListListsOutput(
-            lists: lists.map { ListOutput($0, openCount: open[$0.id] ?? 0, completedCount: done[$0.id] ?? 0) },
-            allowlistActive: policy.config.hasListRestriction)
+            lists: lists.map {
+                ListOutput(
+                    $0, openCount: open[$0.id] ?? 0, completedCount: withCompleted ? done[$0.id] ?? 0 : nil,
+                    writable: $0.allowsModifications && !policy.isReadOnly($0))
+            },
+            allowlistActive: policy.config.hasListRestriction,
+            now: codec.format(clock()),
+            timeZone: codec.timeZone.identifier)
     }
 
-    struct ListRemindersOutput: Encodable {
+    struct ListRemindersOutput<Item: Encodable>: Encodable {
         let count: Int
         let truncated: Bool
-        let reminders: [ReminderOutput]
+        let reminders: [Item]
     }
 
-    func listReminders(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws
-        -> ListRemindersOutput
-    {
+    func listReminders(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> any Encodable {
         let args = try Arguments(
-            raw, allowed: ["list", "status", "due_before", "due_after", "search", "limit"])
+            raw,
+            allowed: [
+                "list", "status", "due_before", "due_after", "completed_after", "completed_before", "search",
+                "limit", "compact",
+            ])
 
-        let statusText = try args.string("status") ?? "open"
+        let completedAfter = try args.string("completed_after").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
+        let completedBefore = try args.string("completed_before").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
+        let byCompletion = completedAfter != nil || completedBefore != nil
+        let statusText = try args.string("status") ?? (byCompletion ? "completed" : "open")
         guard let status = ReminderStatusFilter(rawValue: statusText) else {
             throw ToolError(.invalidArgument, "'status' must be one of: open, completed, all.")
         }
+        if byCompletion && status == .open {
+            throw ToolError(
+                .invalidArgument,
+                "completed_after and completed_before only match completed reminders; use status 'completed'.")
+        }
+        let compact = try args.bool("compact") ?? false
         let limit = try args.integer("limit", range: 1...ToolCatalog.maxLimit) ?? ToolCatalog.defaultLimit
         let before = try args.string("due_before").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
         let after = try args.string("due_after").map { try codec.parse($0) }.flatMap { codec.instant(of: $0) }
@@ -154,11 +185,23 @@ public final class ToolService: Sendable {
             lists = policy.visibleLists(allLists)
         }
         guard !lists.isEmpty else {
-            return ListRemindersOutput(count: 0, truncated: false, reminders: [])
+            return ListRemindersOutput<ReminderOutput>(count: 0, truncated: false, reminders: [])
         }
 
-        var reminders = try await store.reminders(status: status, listIds: lists.map(\.id))
-            .filter { policy.isVisible($0) }
+        var reminders: [ReminderRecord]
+        if byCompletion {
+            reminders = try await store.completedReminders(
+                listIds: lists.map(\.id), from: completedAfter, to: completedBefore)
+                .filter { r in
+                    guard r.completed, let done = r.completionDate else { return false }
+                    if let completedAfter, done < completedAfter { return false }
+                    if let completedBefore, done >= completedBefore { return false }
+                    return true
+                }
+        } else {
+            reminders = try await store.reminders(status: status, listIds: lists.map(\.id))
+        }
+        reminders = reminders.filter { policy.isVisible($0) }
 
         if before != nil || after != nil {
             reminders = reminders.filter { reminder in
@@ -175,10 +218,15 @@ public final class ToolService: Sendable {
             }
         }
 
-        reminders.sort(by: sortOrder(for: status))
+        reminders.sort(by: sortOrder(for: byCompletion ? .completed : status))
         let truncated = reminders.count > limit
-        let page = reminders.prefix(limit).map { ReminderOutput($0, codec: codec) }
-        return ListRemindersOutput(count: page.count, truncated: truncated, reminders: Array(page))
+        let page = reminders.prefix(limit)
+        if compact {
+            return ListRemindersOutput(
+                count: page.count, truncated: truncated, reminders: page.map { CompactReminderOutput($0, codec: codec) })
+        }
+        return ListRemindersOutput(
+            count: page.count, truncated: truncated, reminders: page.map { ReminderOutput($0, codec: codec) })
     }
 
     private func sortOrder(for status: ReminderStatusFilter) -> (ReminderRecord, ReminderRecord) -> Bool {
@@ -212,23 +260,165 @@ public final class ToolService: Sendable {
     }
 
     func createReminder(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> ReminderEnvelope {
-        let args = try Arguments(raw, allowed: ["list", "title", "notes", "due", "priority", "url"])
-        let list = try policy.resolveList(try args.requiredString("list"), in: try await store.lists())
-        try requireModifiable(list)
-        let title = try validatedTitle(try args.requiredString("title"))
-        let draft = ReminderDraft(
-            listId: list.id,
-            title: title,
-            notes: try args.string("notes"),
-            due: try args.string("due").map { try codec.parse($0) },
-            priority: try args.integer("priority", range: 0...9),
-            url: try args.string("url").map { try validatedURL($0) })
+        let draft = try draft(from: raw, lists: try await store.lists(), policy)
         let saved = try await store.create(draft)
         return ReminderEnvelope(reminder: ReminderOutput(saved, codec: codec))
     }
 
+    struct BatchOutput: Encodable {
+        let count: Int
+        let reminders: [ReminderOutput]
+    }
+
+    func createReminders(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> BatchOutput {
+        let args = try Arguments(raw, allowed: ["reminders"])
+        guard let items = try args.array("reminders", maxCount: ToolCatalog.maxBatch) else {
+            throw ToolError(.invalidArgument, "Missing required argument 'reminders'.")
+        }
+        let lists = try await store.lists()
+        // Check every item before saving anything.
+        var drafts: [ReminderDraft] = []
+        for (index, item) in items.enumerated() {
+            guard case .object(let object) = item else {
+                throw ToolError(.invalidArgument, "reminders[\(index)] must be an object, got \(item.typeName).")
+            }
+            do {
+                drafts.append(try draft(from: object, lists: lists, policy))
+            } catch let error as ToolError {
+                throw ToolError(error.code, "reminders[\(index)]: \(error.message) Nothing was created.")
+            }
+        }
+        let saved = try await store.create(drafts)
+        return BatchOutput(count: saved.count, reminders: saved.map { ReminderOutput($0, codec: codec) })
+    }
+
+    static let createKeys: Set<String> = [
+        "list", "title", "notes", "due", "priority", "url", "alert_minutes_before", "recurrence",
+    ]
+
+    /// Validates the arguments of one new reminder (create_reminder or one create_reminders item).
+    func draft(from raw: [String: JSONValue], lists: [ListRecord], _ policy: AccessPolicy) throws -> ReminderDraft {
+        let args = try Arguments(raw, allowed: Self.createKeys)
+        let list = try policy.resolveList(try args.requiredString("list"), in: lists)
+        try requireModifiable(list, policy)
+        let title = try validatedTitle(try args.requiredString("title"))
+        let due = try args.string("due").map { try codec.parse($0) }
+
+        var alarmDates: [Date] = []
+        switch try args.nullableInteger("alert_minutes_before", range: 0...ToolCatalog.maxAlertMinutes) {
+        case .absent:
+            // Reminders only notifies through an alarm, so a due time gets one by default.
+            if case .dateTime(let date)? = due { alarmDates = [date] }
+        case .null:
+            break
+        case .value(let minutes):
+            alarmDates = [try alarmDate(minutes: minutes, before: due)]
+        }
+
+        var recurrence: RecurrenceInfo?
+        switch try args.nullableObject("recurrence") {
+        case .absent, .null: break
+        case .value(let object):
+            guard due != nil else {
+                throw ToolError(.invalidArgument, "'recurrence' needs a due date: pass 'due' as well.")
+            }
+            recurrence = try parseRecurrence(object)
+        }
+
+        return ReminderDraft(
+            listId: list.id,
+            title: title,
+            notes: try args.string("notes"),
+            due: due,
+            priority: try args.integer("priority", range: 0...9),
+            url: try args.string("url").map { try validatedURL($0) },
+            alarmDates: alarmDates,
+            recurrence: recurrence)
+    }
+
+    private func alarmDate(minutes: Int, before due: DueDate?) throws -> Date {
+        guard case .dateTime(let date)? = due else {
+            throw ToolError(
+                .invalidArgument,
+                "'alert_minutes_before' needs a due date with a time (YYYY-MM-DDTHH:MM). "
+                    + "A date without a time has no notification time.")
+        }
+        return date.addingTimeInterval(-Double(minutes) * 60)
+    }
+
+    static let recurrenceKeys: Set<String> = [
+        "frequency", "interval", "days_of_week", "days_of_month", "end_date", "occurrence_count",
+    ]
+
+    func parseRecurrence(_ raw: [String: JSONValue]) throws -> RecurrenceInfo {
+        let args: Arguments
+        do {
+            args = try Arguments(raw, allowed: Self.recurrenceKeys)
+        } catch let error as ToolError {
+            throw ToolError(error.code, "recurrence: \(error.message)")
+        }
+        let text = try args.requiredString("frequency")
+        guard let frequency = RecurrenceInfo.Frequency(rawValue: text.lowercased()) else {
+            throw ToolError(
+                .invalidArgument, "recurrence.frequency must be one of: daily, weekly, monthly, yearly.")
+        }
+        let interval = try args.integer("interval", range: 1...999) ?? 1
+
+        var weekdays: [Int] = []
+        if let items = try args.array("days_of_week", maxCount: 7) {
+            guard frequency == .weekly else {
+                throw ToolError(.invalidArgument, "recurrence.days_of_week only works with frequency 'weekly'.")
+            }
+            for item in items {
+                guard case .string(let name) = item, let number = Weekday.number(for: name) else {
+                    throw ToolError(
+                        .invalidArgument,
+                        "recurrence.days_of_week takes the names \(Weekday.names.joined(separator: ", ")).")
+                }
+                if !weekdays.contains(number) { weekdays.append(number) }
+            }
+            weekdays.sort()
+        }
+
+        var monthDays: [Int] = []
+        if let items = try args.array("days_of_month", maxCount: 31) {
+            guard frequency == .monthly else {
+                throw ToolError(.invalidArgument, "recurrence.days_of_month only works with frequency 'monthly'.")
+            }
+            for item in items {
+                guard case .number(let n) = item, n.rounded() == n, n != 0, (-31...31).contains(n) else {
+                    throw ToolError(
+                        .invalidArgument, "recurrence.days_of_month takes whole numbers 1…31, or -1 for the last day.")
+                }
+                if !monthDays.contains(Int(n)) { monthDays.append(Int(n)) }
+            }
+            monthDays.sort { ($0 < 0 ? 100 - $0 : $0) < ($1 < 0 ? 100 - $1 : $1) }
+        }
+
+        let count = try args.integer("occurrence_count", range: 1...999)
+        var endDate: Date?
+        if let text = try args.string("end_date") {
+            guard count == nil else {
+                throw ToolError(
+                    .invalidArgument, "recurrence: pass either end_date or occurrence_count, not both.")
+            }
+            switch try codec.parse(text) {
+            case .dateTime(let date):
+                endDate = date
+            case .date(let y, let m, let d):
+                // The whole last day counts: end at 23:59:59 local time.
+                endDate = codec.instant(of: .date(year: y, month: m, day: d))?.addingTimeInterval(86_399)
+            }
+        }
+        return RecurrenceInfo(
+            frequency: frequency, interval: interval, daysOfWeek: weekdays, daysOfMonth: monthDays,
+            endDate: endDate, occurrenceCount: count)
+    }
+
     func updateReminder(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> ReminderEnvelope {
-        let args = try Arguments(raw, allowed: ["id", "title", "notes", "due", "priority", "url", "list"])
+        let args = try Arguments(
+            raw,
+            allowed: ["id", "title", "notes", "due", "priority", "url", "list", "alert_minutes_before", "recurrence"])
         let existing = try await findReminder(try args.requiredString("id"), policy)
 
         var patch = ReminderPatch()
@@ -252,18 +442,60 @@ public final class ToolService: Sendable {
         }
         patch.priority = try args.integer("priority", range: 0...9)
 
+        let newDue: DueDate?
+        switch patch.due {
+        case .unchanged: newDue = existing.due
+        case .clear: newDue = nil
+        case .set(let due): newDue = due
+        }
+
+        switch try args.nullableInteger("alert_minutes_before", range: 0...ToolCatalog.maxAlertMinutes) {
+        case .value(let minutes):
+            patch.alarmDates = .set([try alarmDate(minutes: minutes, before: newDue)])
+        case .null:
+            patch.alarmDates = .clear
+        case .absent:
+            // A new due date moves the notification with it (keeping its lead time), so no
+            // alarm keeps ringing at the old time.
+            if patch.due != .unchanged {
+                if case .dateTime(let date)? = newDue {
+                    let lead = ReminderOutput.alertMinutes(due: existing.due, alarms: existing.alarms) ?? 0
+                    patch.alarmDates = .set([date.addingTimeInterval(-Double(lead) * 60)])
+                } else if existing.alarms.contains(where: \.isTimeBased) {
+                    patch.alarmDates = .clear
+                }
+            }
+        }
+
+        switch try args.nullableObject("recurrence") {
+        case .absent: break
+        case .null: patch.recurrence = existing.recurrence.isEmpty ? .unchanged : .clear
+        case .value(let object): patch.recurrence = .set(try parseRecurrence(object))
+        }
+        let repeats: Bool
+        switch patch.recurrence {
+        case .unchanged: repeats = !existing.recurrence.isEmpty
+        case .clear: repeats = false
+        case .set: repeats = true
+        }
+        if repeats && newDue == nil {
+            throw ToolError(
+                .invalidArgument,
+                "A repeating reminder needs a due date. To remove the due date, also pass recurrence: null.")
+        }
+
         let lists = try await store.lists()
         if let current = lists.first(where: { $0.id == existing.listId }) {
-            try requireModifiable(current)
+            try requireModifiable(current, policy)
         }
         if let reference = try args.string("list") {
             let target = try policy.resolveList(reference, in: lists)
-            try requireModifiable(target)
+            try requireModifiable(target, policy)
             if target.id != existing.listId { patch.listId = target.id }
         }
 
         guard !patch.isEmpty else {
-            if raw.keys.contains("list") {
+            if raw.keys.contains("list") || raw.keys.contains("recurrence") {
                 // Moving to the list it is already in: nothing to do.
                 return ReminderEnvelope(reminder: ReminderOutput(existing, codec: codec))
             }
@@ -273,15 +505,45 @@ public final class ToolService: Sendable {
         return ReminderEnvelope(reminder: ReminderOutput(saved, codec: codec))
     }
 
-    func setCompleted(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> ReminderEnvelope {
-        let args = try Arguments(raw, allowed: ["id", "completed"])
+    func setCompleted(_ raw: [String: JSONValue], _ policy: AccessPolicy) async throws -> any Encodable {
+        let args = try Arguments(raw, allowed: ["id", "ids", "completed"])
         let completed = try args.requiredBool("completed")
-        let existing = try await findReminder(try args.requiredString("id"), policy)
+        let single = try args.string("id")
+        let many = try args.array("ids", maxCount: ToolCatalog.maxBatch)
+        guard (single == nil) != (many == nil) else {
+            throw ToolError(.invalidArgument, "Pass either 'id' (one reminder) or 'ids' (several), not both or neither.")
+        }
+        if let many {
+            var ids: [String] = []
+            for item in many {
+                guard case .string(let id) = item else {
+                    throw ToolError(.invalidArgument, "'ids' must hold strings, got \(item.typeName).")
+                }
+                ids.append(id)
+            }
+            return try await setCompleted(ids: ids, completed: completed, policy)
+        }
+        let existing = try await findReminder(single!, policy)
         if let list = try await store.lists().first(where: { $0.id == existing.listId }) {
-            try requireModifiable(list)
+            try requireModifiable(list, policy)
         }
         let saved = try await store.setCompleted(id: existing.id, completed: completed)
         return ReminderEnvelope(reminder: ReminderOutput(saved, codec: codec))
+    }
+
+    private func setCompleted(ids: [String], completed: Bool, _ policy: AccessPolicy) async throws -> BatchOutput {
+        // Resolve and check every reminder before changing anything.
+        let lists = try await store.lists()
+        var resolved: [String] = []
+        for id in ids {
+            let reminder = try await findReminder(id, policy)
+            if let list = lists.first(where: { $0.id == reminder.listId }) {
+                try requireModifiable(list, policy)
+            }
+            if !resolved.contains(reminder.id) { resolved.append(reminder.id) }
+        }
+        let saved = try await store.setCompleted(ids: resolved, completed: completed)
+        return BatchOutput(count: saved.count, reminders: saved.map { ReminderOutput($0, codec: codec) })
     }
 
     struct DeleteOutput: Encodable {
@@ -301,7 +563,7 @@ public final class ToolService: Sendable {
                     + "Call get_reminder to read the exact title.")
         }
         if let list = try await store.lists().first(where: { $0.id == existing.listId }) {
-            try requireModifiable(list)
+            try requireModifiable(list, policy)
         }
         try await store.delete(id: existing.id)
         return DeleteOutput(deleted: true, id: existing.id, title: existing.title)
@@ -332,10 +594,11 @@ public final class ToolService: Sendable {
                 + "sync; list the reminders again to get the current id.")
     }
 
-    private func requireModifiable(_ list: ListRecord) throws {
+    private func requireModifiable(_ list: ListRecord, _ policy: AccessPolicy) throws {
         if !list.allowsModifications {
             throw ToolError(.listNotWritable, "The list '\(list.title)' does not allow changes.")
         }
+        try policy.requireWritable(list)
     }
 
     private func validatedTitle(_ title: String) throws -> String {

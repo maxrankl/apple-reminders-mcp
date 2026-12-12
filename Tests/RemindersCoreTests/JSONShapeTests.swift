@@ -19,6 +19,7 @@ struct JSONShapeTests {
     static let reminderKeys: Set<String> = [
         "id", "external_id", "list", "title", "notes", "due", "due_type", "priority", "priority_label",
         "completed", "completion_date", "url", "creation_date", "modification_date", "has_alarms", "recurrence",
+        "alarms", "alert_minutes_before", "recurrence_rule",
     ]
 
     @Test func reminderHasEveryKeyEvenWhenEmpty() async throws {
@@ -35,6 +36,9 @@ struct JSONShapeTests {
         #expect(r["due"] == .null)
         #expect(r["due_type"] == .null)
         #expect(r["recurrence"] == .null)
+        #expect(r["recurrence_rule"] == .null)
+        #expect(r["alarms"] == .array([]))
+        #expect(r["alert_minutes_before"] == .null)
         #expect(r["priority_label"] == .string("none"))
         #expect(r["list"] == .object(["id": .string("L-thesis"), "title": .string("Masterarbeit")]))
     }
@@ -45,12 +49,13 @@ struct JSONShapeTests {
             notes: "PDF", due: .dateTime(Date(timeIntervalSince1970: 1_800_000_000)), priority: 1, completed: true,
             completionDate: Date(timeIntervalSince1970: 1_800_000_060), url: "https://uni.example/upload",
             creationDate: Date(timeIntervalSince1970: 1_700_000_000), modificationDate: Date(timeIntervalSince1970: 1_700_000_100),
-            hasAlarms: true, recurrence: [RecurrenceInfo(frequency: .weekly, interval: 2, daysOfWeek: [2, 4])])
+            alarms: [AlarmInfo(.absolute(Date(timeIntervalSince1970: 1_800_000_000 - 900)))],
+            recurrence: [RecurrenceInfo(frequency: .weekly, interval: 2, daysOfWeek: [2, 4])])
         let data = try ToolService.encoder.encode(ReminderOutput(record, codec: utc))
         let json = String(decoding: data, as: UTF8.self)
         #expect(
             json
-                == #"{"completed":true,"completion_date":"2027-01-15T08:01:00+00:00","creation_date":"2023-11-14T22:13:20+00:00","due":"2027-01-15T08:00:00+00:00","due_type":"date_time","external_id":"EXT9","has_alarms":true,"id":"R9","list":{"id":"L-thesis","title":"Masterarbeit"},"modification_date":"2023-11-14T22:15:00+00:00","notes":"PDF","priority":1,"priority_label":"high","recurrence":"every 2 weeks on Mon, Wed","title":"Submit","url":"https://uni.example/upload"}"#
+                == #"{"alarms":[{"date":"2027-01-15T07:45:00+00:00","offset_minutes":null,"proximity":null,"title":null,"type":"time"}],"alert_minutes_before":15,"completed":true,"completion_date":"2027-01-15T08:01:00+00:00","creation_date":"2023-11-14T22:13:20+00:00","due":"2027-01-15T08:00:00+00:00","due_type":"date_time","external_id":"EXT9","has_alarms":true,"id":"R9","list":{"id":"L-thesis","title":"Masterarbeit"},"modification_date":"2023-11-14T22:15:00+00:00","notes":"PDF","priority":1,"priority_label":"high","recurrence":"every 2 weeks on Mon, Wed","recurrence_rule":{"days_of_month":[],"days_of_week":["mon","wed"],"end_date":null,"frequency":"weekly","interval":2,"months_of_year":[],"occurrence_count":null},"title":"Submit","url":"https://uni.example/upload"}"#
         )
     }
 
@@ -59,10 +64,14 @@ struct JSONShapeTests {
         await store.seed(ReminderRecord(id: "R1", listId: "L-thesis", listTitle: "Masterarbeit", title: "a"))
         await store.seed(ReminderRecord(id: "R2", listId: "L-thesis", listTitle: "Masterarbeit", title: "b", completed: true))
         await store.seed(ReminderRecord(id: "R3", listId: "L-thesis", listTitle: "Masterarbeit", title: "c"))
-        let (result, obj) = await call(store, "list_lists", config: ServerConfig(allowedListTitles: ["Masterarbeit"]))
+        let berlin = DateCodec(timeZone: TimeZone(identifier: "Europe/Berlin")!)
+        let service = ToolService(store: store, codec: berlin, clock: { Date(timeIntervalSince1970: 1_800_000_000) })
+        let result = await service.call(
+            name: "list_lists", arguments: [:], config: ServerConfig(allowedListTitles: ["Masterarbeit"]))
+        let obj = (try? JSONValue.decodeObject(from: result.json)) ?? [:]
         #expect(
             result.text
-                == #"{"allowlist_active":true,"lists":[{"allows_modifications":true,"completed_count":1,"id":"L-thesis","open_count":2,"source":{"title":"iCloud","type":"caldav"},"title":"Masterarbeit"}]}"#
+                == #"{"allowlist_active":true,"lists":[{"allows_modifications":true,"completed_count":null,"id":"L-thesis","open_count":2,"source":{"title":"iCloud","type":"caldav"},"title":"Masterarbeit","writable":true}],"now":"2027-01-15T09:00:00+01:00","time_zone":"Europe/Berlin"}"#
         )
         #expect(obj["allowlist_active"] == .bool(true))
     }

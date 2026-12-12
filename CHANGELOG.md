@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Reminders with a due time now notify: `create_reminder` and `update_reminder` add an alarm at the due time, and `alert_minutes_before` sets an earlier one or (with `null`) none. Changing the due time moves the alarm.
+- Repeating reminders: `recurrence` on `create_reminder` and `update_reminder` (daily, weekly on given weekdays, monthly on given days, yearly; interval, end date or count). `null` stops the repeat.
+- `create_reminders` creates up to 50 reminders in one call, and `set_completed` accepts `ids` for up to 50 reminders. Both are all-or-nothing.
+- `list_lists` returns the Mac's current local time (`now`) and `time_zone`, so relative dates like "tomorrow" resolve correctly.
+- Reminder output gains `alarms`, `alert_minutes_before` and `recurrence_rule`.
+- Read-only per list: next to each list in the app, **Read only** lets MCP clients read the list but not change it. `list_lists` reports this as `writable`.
+- `list_reminders` takes `compact: true` for a short shape per reminder (id, title, list, due, priority, completed, repeats), and `completed_after` / `completed_before` to filter by completion date. EventKit applies that date range itself.
+- **Check for updates** button in the app: one HTTPS request to GitHub, only when clicked, which opens the release page if a newer version exists. Nothing is downloaded or installed automatically, and the MCP server itself stays offline.
+- The self-test checks alarms, recurrence and the batch tools, and reports what completing a repeating reminder does on this Mac.
+
+### Changed
+
+- `list_lists` no longer loads the completed history: `completed_count` is `null` unless you pass `include_completed_counts: true`.
+
+### Fixed
+
+- Reminders created with a due time could stay silent, because a due date alone doesn't make Reminders notify; that takes an alarm.
+
+### Added
+
 - App icon and logo (`docs/images/logo.svg`, rendered by `scripts/render-icons.py`).
 
 ### Changed

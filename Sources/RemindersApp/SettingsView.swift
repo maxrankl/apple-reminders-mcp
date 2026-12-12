@@ -48,7 +48,8 @@ struct SettingsView: View {
             diagnosticsSection
             Section {
                 Text(
-                    "Reminders MCP makes no network connections and opens no ports. MCP clients talk to it "
+                    "Reminders MCP opens no ports and makes no network connections, except one request to "
+                        + "GitHub when you click Check for updates. MCP clients talk to it "
                         + "through standard input/output; the background service is reached through local "
                         + "macOS IPC. Whatever a tool returns is passed to the MCP client (for example "
                         + "Claude, which sends it to its model in the cloud), so only allow the lists you "
@@ -106,19 +107,36 @@ struct SettingsView: View {
                 ForEach(groupedLists, id: \.0) { source, lists in
                     Text(source.isEmpty ? "Lists" : source).font(.headline)
                     ForEach(lists, id: \.id) { list in
-                        Toggle(
-                            isOn: Binding(
-                                get: { !model.settings.restrictLists || model.isSelected(list) },
-                                set: { model.setSelected(list, $0) })
-                        ) {
-                            HStack {
-                                Text(list.title)
-                                if !list.allowsModifications {
-                                    Text("read-only").font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Toggle(
+                                isOn: Binding(
+                                    get: { !model.settings.restrictLists || model.isSelected(list) },
+                                    set: { model.setSelected(list, $0) })
+                            ) {
+                                HStack {
+                                    Text(list.title)
+                                    if !list.allowsModifications {
+                                        Text("read-only in Reminders").font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
+                            .disabled(!model.settings.restrictLists)
+                            Spacer()
+                            if list.allowsModifications
+                                && (!model.settings.restrictLists || model.isSelected(list))
+                            {
+                                Toggle(
+                                    "Read only",
+                                    isOn: Binding(
+                                        get: { model.settings.readOnly || model.isReadOnly(list) },
+                                        set: { model.setReadOnly(list, $0) })
+                                )
+                                .toggleStyle(.checkbox)
+                                .font(.caption)
+                                .disabled(model.settings.readOnly)
+                                .help("MCP clients can read this list but not change it.")
+                            }
                         }
-                        .disabled(!model.settings.restrictLists)
                     }
                 }
                 if model.settings.restrictLists && model.settings.allowedListIDs.isEmpty {
@@ -245,6 +263,20 @@ struct SettingsView: View {
                 Button("Collect diagnostics") { Task { await model.collectDiagnostics() } }
                 if model.busy { ProgressView().controlSize(.small) }
             }
+            HStack {
+                Button("Check for updates") { Task { await model.checkForUpdates() } }
+                if model.updatePage != nil {
+                    Button("Open release page") { model.openUpdatePage() }
+                }
+                if let status = model.updateStatus {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Text(
+                "Checking for updates is the only time Reminders MCP goes online: one request to GitHub, "
+                    + "only when you click. Nothing is downloaded or installed automatically."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
             Text(
                 "The self-test creates the temporary list MCP-Test, runs create, update, complete and delete "
                     + "in it, and removes it again. Your other lists are never touched."

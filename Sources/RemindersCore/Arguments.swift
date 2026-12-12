@@ -69,4 +69,39 @@ struct Arguments {
         }
         return b
     }
+
+    func nullableInteger(_ key: String, range: ClosedRange<Int>) throws -> Presence<Int> {
+        guard let value = raw[key] else { return .absent }
+        if value == .null { return .null }
+        return .value(try integer(key, range: range)!)
+    }
+
+    func bool(_ key: String) throws -> Bool? {
+        guard raw[key] != nil else { return nil }
+        return try requiredBool(key)
+    }
+
+    /// An array of values. `nil` when absent; null and other types are rejected.
+    func array(_ key: String, maxCount: Int) throws -> [JSONValue]? {
+        guard let value = raw[key] else { return nil }
+        guard case .array(let items) = value else {
+            throw ToolError(.invalidArgument, "'\(key)' must be an array, got \(value.typeName).")
+        }
+        guard !items.isEmpty else { throw ToolError(.invalidArgument, "'\(key)' must not be empty.") }
+        guard items.count <= maxCount else {
+            throw ToolError(.invalidArgument, "'\(key)' may hold at most \(maxCount) items, got \(items.count).")
+        }
+        return items
+    }
+
+    /// A JSON object, null, or absent.
+    func nullableObject(_ key: String) throws -> Presence<[String: JSONValue]> {
+        guard let value = raw[key] else { return .absent }
+        switch value {
+        case .null: return .null
+        case .object(let object): return .value(object)
+        default:
+            throw ToolError(.invalidArgument, "'\(key)' must be an object, got \(value.typeName).")
+        }
+    }
 }
