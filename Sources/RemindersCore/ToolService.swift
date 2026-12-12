@@ -122,7 +122,7 @@ public final class ToolService: Sendable {
         }
         return ListListsOutput(
             lists: lists.map { ListOutput($0, openCount: open[$0.id] ?? 0, completedCount: done[$0.id] ?? 0) },
-            allowlistActive: policy.config.allowedLists != nil)
+            allowlistActive: policy.config.hasListRestriction)
     }
 
     struct ListRemindersOutput: Encodable {
@@ -350,4 +350,11 @@ public final class ToolService: Sendable {
         }
         return trimmed
     }
+}
+
+/// Anything that can execute a tool call: the in-process `ToolService`, or the XPC client
+/// that forwards calls to the background agent.
+public protocol ToolBackend: Sendable {
+    func call(name: String, arguments: [String: JSONValue], environment: EnvironmentConfig) async
+        -> ToolResult
 }
