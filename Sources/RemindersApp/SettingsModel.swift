@@ -68,6 +68,13 @@ final class SettingsModel: ObservableObject {
         await store.prepareForCall()
         lists = ((try? await store.lists()) ?? [])
             .sorted { ($0.sourceTitle, $0.title.lowercased()) < ($1.sourceTitle, $1.title.lowercased()) }
+        // Read-only used to be one global switch; turn it into per-list Read. Until this has
+        // run (it needs the lists), the agent keeps honouring the old switch.
+        if settings.readOnly, !lists.isEmpty {
+            var migrated = settings
+            migrated.migrateGlobalReadOnly(allListIDs: lists.map(\.id))
+            settings = migrated
+        }
     }
 
     // MARK: Reminders access

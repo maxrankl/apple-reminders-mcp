@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The app's global **Read-only** switch is gone: access is set per list. A read-only setting from 0.1 is converted the first time the app shows your lists (every visible list becomes Read). `REMINDERS_MCP_READONLY=1` still works per client. **Allow deleting reminders** now sits directly under the lists.
 - `list_lists` no longer loads the completed history: `completed_count` is `null` unless you pass `include_completed_counts: true`.
 
 ### Fixed

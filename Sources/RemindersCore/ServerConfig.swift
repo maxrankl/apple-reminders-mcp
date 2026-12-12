@@ -225,6 +225,19 @@ extension AppSettings {
         return readOnlyListIDs.contains(id) ? .read : .readWrite
     }
 
+    /// The app no longer shows a global read-only switch: access is set per list. Settings
+    /// from before keep their meaning by turning every visible list into Read. Returns true if
+    /// anything changed. Needs the ids of all lists, because without the list restriction
+    /// every list is visible.
+    @discardableResult
+    public mutating func migrateGlobalReadOnly(allListIDs: [String]) -> Bool {
+        guard readOnly else { return false }
+        let visible = restrictLists ? allowedListIDs : allListIDs
+        readOnlyListIDs = Set(readOnlyListIDs).union(visible).sorted()
+        readOnly = false
+        return true
+    }
+
     /// Sets the access of several lists at once. `allListIDs` are the ids of every list the
     /// app currently shows: hiding a list while "only allow the selected lists" is off turns
     /// that switch on and keeps every other list as visible as it was.

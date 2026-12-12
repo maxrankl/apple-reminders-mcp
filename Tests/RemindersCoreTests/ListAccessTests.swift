@@ -60,4 +60,29 @@ struct ListAccessTests {
         #expect(policy.isAllowed(list("B")) && !policy.isReadOnly(list("B")))
         #expect(!policy.isAllowed(list("C")))
     }
+
+    @Test func globalReadOnlyBecomesPerListRead() {
+        var restricted = AppSettings(
+            restrictLists: true, allowedListIDs: ["A", "B"], readOnly: true, allowDelete: false, readOnlyListIDs: [])
+        let changed = restricted.migrateGlobalReadOnly(allListIDs: all)
+        #expect(changed)
+        #expect(!restricted.readOnly)
+        #expect(all.map { restricted.access(for: $0) } == [.read, .read, .hidden, .hidden], "nothing gets more access")
+
+        var open = AppSettings(restrictLists: false, allowedListIDs: [], readOnly: true, allowDelete: true)
+        open.migrateGlobalReadOnly(allListIDs: all)
+        #expect(all.map { open.access(for: $0) } == [.read, .read, .read, .read])
+
+        var untouched = AppSettings(restrictLists: true, allowedListIDs: ["A"], readOnly: false, allowDelete: false)
+        let unchanged = untouched.migrateGlobalReadOnly(allListIDs: all)
+        #expect(!unchanged)
+        #expect(untouched.access(for: "A") == .readWrite)
+    }
+
+    @Test func environmentReadOnlyStillNarrows() {
+        var settings = AppSettings.initial
+        settings.setAccess(.readWrite, for: ["A"], allListIDs: all)
+        let env = EnvironmentConfig(readOnly: true)
+        #expect(ServerConfig.effective(environment: env, app: settings).readOnly)
+    }
 }

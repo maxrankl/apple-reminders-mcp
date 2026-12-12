@@ -42,7 +42,6 @@ struct SettingsView: View {
             }
             accessSection
             listsSection
-            permissionsSection
             connectionSection
             clientsSection
             diagnosticsSection
@@ -186,10 +185,6 @@ struct SettingsView: View {
                     Spacer()
                 }
 
-                if model.settings.readOnly {
-                    Text("Read-only is on for all lists (below), so Read & write currently acts as Read.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
                 if model.settings.restrictLists && model.settings.allowedListIDs.isEmpty {
                     Text("Every list is hidden, so MCP clients cannot see any reminders.")
                         .font(.footnote).foregroundStyle(.orange)
@@ -199,16 +194,12 @@ struct SettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-        }
-    }
-
-    private var permissionsSection: some View {
-        Section("What MCP clients may do") {
-            Toggle("Read-only (no creating, editing, completing or deleting)", isOn: $model.settings.readOnly)
             Toggle("Allow deleting reminders", isOn: $model.settings.allowDelete)
-                .disabled(model.settings.readOnly)
-            Text("Deleting always requires the exact reminder title as confirmation.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(
+                "Applies to lists set to Read & write. Off: MCP clients can complete reminders but not "
+                    + "delete them. Deleting always requires the exact reminder title as confirmation."
+            )
+            .font(.footnote).foregroundStyle(.secondary)
         }
     }
 
