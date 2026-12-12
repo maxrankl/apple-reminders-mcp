@@ -3,22 +3,30 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>local.reminders-mcp</string>
+	<string>io.github.maxrankl.reminders-mcp</string>
 	<key>CFBundleName</key>
-	<string>reminders-mcp</string>
+	<string>Reminders MCP</string>
 	<key>CFBundleDisplayName</key>
 	<string>Reminders MCP</string>
 	<key>CFBundleExecutable</key>
 	<string>reminders-mcp</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>reminders-mcp reads and edits your reminders so that your local MCP client (for example Claude) can manage them on your request. Data never leaves this Mac through this tool.</string>
+	<string>Reminders MCP gives your local MCP client (for example Claude) access to the reminder lists you select in its settings. It makes no network connections.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>reminders-mcp reads and edits your reminders so that your local MCP client (for example Claude) can manage them on your request. Data never leaves this Mac through this tool.</string>
+	<string>Reminders MCP gives your local MCP client (for example Claude) access to the reminder lists you select in its settings. It makes no network connections.</string>
 </dict>
 </plist>

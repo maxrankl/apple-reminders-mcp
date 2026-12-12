@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Registered by the app with SMAppService.agent(plistName:). No RunAtLoad/KeepAlive:
+	     launchd starts the agent only when an MCP client connects to the Mach service. -->
+	<key>Label</key>
+	<string>io.github.maxrankl.reminders-mcp.agent</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/reminders-mcp</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>reminders-mcp</string>
+		<string>--agent</string>
+	</array>
+	<key>MachServices</key>
+	<dict>
+		<key>io.github.maxrankl.reminders-mcp.agent</key>
+		<true/>
+	</dict>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>io.github.maxrankl.reminders-mcp</string>
+	</array>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

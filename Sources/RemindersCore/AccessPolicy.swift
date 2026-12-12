@@ -9,18 +9,24 @@ public struct AccessPolicy: Sendable {
         self.config = config
     }
 
-    /// Exact (case-sensitive) title match against the allowlist. No allowlist → everything.
-    public func isListAllowed(title: String) -> Bool {
-        guard let allowed = config.allowedLists else { return true }
-        return allowed.contains(title)
+    /// A list is allowed when it passes every active restriction: the title allowlist
+    /// (exact, case-sensitive match) and the id allowlist. No restriction → everything.
+    public func isListAllowed(id: String, title: String) -> Bool {
+        if let titles = config.allowedListTitles, !titles.contains(title) { return false }
+        if let ids = config.allowedListIDs, !ids.contains(id) { return false }
+        return true
+    }
+
+    public func isAllowed(_ list: ListRecord) -> Bool {
+        isListAllowed(id: list.id, title: list.title)
     }
 
     public func visibleLists(_ lists: [ListRecord]) -> [ListRecord] {
-        lists.filter { isListAllowed(title: $0.title) }
+        lists.filter(isAllowed)
     }
 
     public func isVisible(_ reminder: ReminderRecord) -> Bool {
-        isListAllowed(title: reminder.listTitle)
+        isListAllowed(id: reminder.listId, title: reminder.listTitle)
     }
 
     public func requireWritable(tool: String) throws {
@@ -28,7 +34,7 @@ public struct AccessPolicy: Sendable {
             throw ToolError(
                 .readOnly,
                 "'\(tool)' is disabled because the server runs in read-only mode "
-                    + "(\(ServerConfig.readOnlyVariable)=1).")
+                    + "(set in the Reminders MCP app or with \(EnvironmentConfig.readOnlyVariable)=1).")
         }
     }
 
@@ -37,8 +43,8 @@ public struct AccessPolicy: Sendable {
         if !config.allowDelete {
             throw ToolError(
                 .deleteDisabled,
-                "Deleting reminders is disabled. Set \(ServerConfig.allowDeleteVariable)=1 to enable "
-                    + "delete_reminder.")
+                "Deleting reminders is disabled. Enable 'Allow deleting reminders' in the Reminders MCP "
+                    + "app (or set \(EnvironmentConfig.allowDeleteVariable)=1).")
         }
     }
 
@@ -59,12 +65,12 @@ public struct AccessPolicy: Sendable {
             candidates = lists.filter { $0.title.lowercased() == lowered }
         }
 
-        let allowed = candidates.filter { isListAllowed(title: $0.title) }
+        let allowed = candidates.filter(isAllowed)
         if allowed.isEmpty {
             if !candidates.isEmpty {
                 throw ToolError(
                     .listNotAllowed,
-                    "The list '\(ref)' is not in the allowlist (\(ServerConfig.listsVariable)).")
+                    "The list '\(ref)' is not among the lists this server may access.")
             }
             let names = visibleLists(lists).map(\.title).sorted()
             throw ToolError(

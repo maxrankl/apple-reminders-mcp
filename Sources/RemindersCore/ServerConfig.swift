@@ -1,56 +1,107 @@
 import Foundation
 
-/// Safety configuration read from environment variables at startup.
+/// The effective safety configuration for one tool call.
 ///
-/// - `REMINDERS_MCP_LISTS`: comma-separated allowlist of list titles. Unset means all lists.
-///   If the variable is set but contains no names (e.g. `""` or `" , "`), no list is
-///   allowed at all (fail closed) and a warning is logged.
+/// It is the combination of two optional sources:
+/// - environment variables of the MCP process (set in the MCP client's config), and
+/// - the settings made in the Reminders MCP app.
+///
+/// The combination is always the stricter one, except that delete only needs to be switched
+/// on in one place (and is never possible in read-only mode or when the environment says 0).
+public struct ServerConfig: Sendable, Equatable, Codable {
+    /// Allowed list titles (exact match). `nil` = no title restriction.
+    public var allowedListTitles: Set<String>?
+    /// Allowed list ids (calendarIdentifier). `nil` = no id restriction.
+    public var allowedListIDs: Set<String>?
+    public var readOnly: Bool
+    public var allowDelete: Bool
+
+    public init(
+        allowedListTitles: Set<String>? = nil, allowedListIDs: Set<String>? = nil,
+        readOnly: Bool = false, allowDelete: Bool = false
+    ) {
+        self.allowedListTitles = allowedListTitles
+        self.allowedListIDs = allowedListIDs
+        self.readOnly = readOnly
+        self.allowDelete = allowDelete
+    }
+
+    public var hasListRestriction: Bool { allowedListTitles != nil || allowedListIDs != nil }
+
+    /// Combines environment and app settings. `app == nil` means "no app settings"
+    /// (direct mode, e.g. when run without the app).
+    public static func effective(environment env: EnvironmentConfig, app: AppSettings?) -> ServerConfig {
+        let appIDs: Set<String>? = (app?.restrictLists ?? false) ? Set(app?.allowedListIDs ?? []) : nil
+        let readOnly = (env.readOnly ?? false) || (app?.readOnly ?? false)
+        var allowDelete = (env.allowDelete ?? false) || (app?.allowDelete ?? false)
+        if env.allowDelete == false { allowDelete = false }
+        if readOnly { allowDelete = false }
+        return ServerConfig(
+            allowedListTitles: env.allowedListTitles,
+            allowedListIDs: appIDs,
+            readOnly: readOnly,
+            allowDelete: allowDelete)
+    }
+
+    /// One-line human-readable summary for logs.
+    public var summary: String {
+        func describe(_ set: Set<String>?) -> String {
+            guard let set else { return "<any>" }
+            return set.isEmpty ? "<none>" : set.sorted().joined(separator: ", ")
+        }
+        return "list_titles=\(describe(allowedListTitles)) list_ids=\(describe(allowedListIDs)) "
+            + "readonly=\(readOnly) allow_delete=\(allowDelete)"
+    }
+}
+
+/// Safety settings from environment variables. `nil` = variable not set.
+///
+/// - `REMINDERS_MCP_LISTS`: comma-separated allowlist of list titles. If the variable is set
+///   but contains no names (e.g. `""`), no list is accessible (fail closed).
 /// - `REMINDERS_MCP_READONLY=1`: disables every write tool.
-/// - `REMINDERS_MCP_ALLOW_DELETE=1`: enables `delete_reminder` (off by default).
-public struct ServerConfig: Sendable, Equatable {
+/// - `REMINDERS_MCP_ALLOW_DELETE=1`: enables `delete_reminder`; `=0` forces it off even if the
+///   app allows it.
+public struct EnvironmentConfig: Sendable, Equatable, Codable {
     public static let listsVariable = "REMINDERS_MCP_LISTS"
     public static let readOnlyVariable = "REMINDERS_MCP_READONLY"
     public static let allowDeleteVariable = "REMINDERS_MCP_ALLOW_DELETE"
 
-    /// `nil` means every list is allowed.
-    public var allowedLists: Set<String>?
-    public var readOnly: Bool
-    public var allowDelete: Bool
-    /// Problems found while parsing the environment (logged to stderr at startup).
+    public var allowedListTitles: Set<String>?
+    public var readOnly: Bool?
+    public var allowDelete: Bool?
+    /// Problems found while parsing (logged to stderr at startup).
     public var warnings: [String]
 
     public init(
-        allowedLists: Set<String>? = nil, readOnly: Bool = false, allowDelete: Bool = false,
+        allowedListTitles: Set<String>? = nil, readOnly: Bool? = nil, allowDelete: Bool? = nil,
         warnings: [String] = []
     ) {
-        self.allowedLists = allowedLists
+        self.allowedListTitles = allowedListTitles
         self.readOnly = readOnly
         self.allowDelete = allowDelete
         self.warnings = warnings
     }
 
-    public static func fromEnvironment(
-        _ environment: [String: String] = ProcessInfo.processInfo.environment
-    ) -> ServerConfig {
+    public static func from(_ environment: [String: String] = ProcessInfo.processInfo.environment)
+        -> EnvironmentConfig
+    {
         var warnings: [String] = []
-
-        var allowed: Set<String>? = nil
+        var titles: Set<String>? = nil
         if let raw = environment[listsVariable] {
             let names = parseListNames(raw)
             if names.isEmpty {
                 warnings.append(
                     "\(listsVariable) is set but contains no list names; no list will be accessible. "
-                        + "Unset the variable to allow all lists.")
+                        + "Remove the variable to lift this restriction.")
             }
-            allowed = names
+            titles = names
         }
-
-        let readOnly = parseFlag(environment[readOnlyVariable], name: readOnlyVariable, warnings: &warnings)
-        let allowDelete = parseFlag(
-            environment[allowDeleteVariable], name: allowDeleteVariable, warnings: &warnings)
-
-        return ServerConfig(
-            allowedLists: allowed, readOnly: readOnly, allowDelete: allowDelete, warnings: warnings)
+        return EnvironmentConfig(
+            allowedListTitles: titles,
+            readOnly: parseFlag(environment[readOnlyVariable], name: readOnlyVariable, warnings: &warnings),
+            allowDelete: parseFlag(
+                environment[allowDeleteVariable], name: allowDeleteVariable, warnings: &warnings),
+            warnings: warnings)
     }
 
     /// Splits a comma-separated list, trims whitespace, drops empty entries.
@@ -61,22 +112,57 @@ public struct ServerConfig: Sendable, Equatable {
                 .filter { !$0.isEmpty })
     }
 
-    /// Accepts 1/true/yes/on as enabled and 0/false/no/off/empty as disabled.
-    /// Anything else is treated as disabled, with a warning.
-    static func parseFlag(_ raw: String?, name: String, warnings: inout [String]) -> Bool {
-        guard let raw else { return false }
+    /// 1/true/yes/on → true, 0/false/no/off → false, unset or empty → nil.
+    /// Unrecognised values are treated as "not set" with a warning, except for
+    /// read-only, where an unrecognised value fails safe (read-only on).
+    static func parseFlag(_ raw: String?, name: String, warnings: inout [String]) -> Bool? {
+        guard let raw else { return nil }
         switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "": return nil
         case "1", "true", "yes", "on": return true
-        case "", "0", "false", "no", "off": return false
+        case "0", "false", "no", "off": return false
         default:
-            warnings.append("\(name)=\(raw) is not recognised (use 1 or 0); treating it as off.")
-            return false
+            if name == readOnlyVariable {
+                warnings.append("\(name)=\(raw) is not recognised (use 1 or 0); treating it as 1.")
+                return true
+            }
+            warnings.append("\(name)=\(raw) is not recognised (use 1 or 0); ignoring it.")
+            return nil
         }
     }
+}
 
-    /// One-line human-readable summary for the startup log.
-    public var summary: String {
-        let lists = allowedLists.map { $0.isEmpty ? "<none>" : $0.sorted().joined(separator: ", ") } ?? "<all>"
-        return "lists=\(lists) readonly=\(readOnly) allow_delete=\(allowDelete)"
+/// Settings made in the Reminders MCP app (persisted in its user defaults).
+public struct AppSettings: Sendable, Equatable, Codable {
+    /// When true, only lists in `allowedListIDs` are accessible.
+    public var restrictLists: Bool
+    public var allowedListIDs: [String]
+    public var readOnly: Bool
+    public var allowDelete: Bool
+
+    /// Privacy-first defaults: restricted to no lists until the user picks some.
+    public static let initial = AppSettings(
+        restrictLists: true, allowedListIDs: [], readOnly: false, allowDelete: false)
+
+    public init(restrictLists: Bool, allowedListIDs: [String], readOnly: Bool, allowDelete: Bool) {
+        self.restrictLists = restrictLists
+        self.allowedListIDs = allowedListIDs
+        self.readOnly = readOnly
+        self.allowDelete = allowDelete
+    }
+
+    public static let defaultsKey = "settings.v1"
+
+    public static func load(from defaults: UserDefaults) -> AppSettings {
+        guard let data = defaults.data(forKey: defaultsKey),
+            let settings = try? JSONDecoder().decode(AppSettings.self, from: data)
+        else { return .initial }
+        return settings
+    }
+
+    public func save(to defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(self) {
+            defaults.set(data, forKey: Self.defaultsKey)
+        }
     }
 }
