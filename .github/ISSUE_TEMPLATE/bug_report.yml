@@ -1,0 +1,61 @@
+name: Bug report
+description: Something doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check the [Troubleshooting](https://github.com/maxrankl/apple-reminders-mcp#troubleshooting) table first.
+        **Don't paste private reminder contents.** Security problems go to [private reporting](https://github.com/maxrankl/apple-reminders-mcp/security/advisories/new).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do or ask the assistant, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Reminders MCP version
+      description: Shown in the diagnostics, or run `reminders-mcp --version`.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "macOS 15.2 (Apple silicon)"
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: MCP client
+      options:
+        - Claude Desktop
+        - Claude Code
+        - ChatGPT desktop / Codex
+        - Cursor / Grok Build editor
+        - Grok Build CLI
+        - VS Code (GitHub Copilot)
+        - LM Studio
+        - Gemini CLI
+        - Ollama (MCPHost or another host)
+        - Other
+        - Not client-related (settings app)
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: In the app, click **Collect diagnostics**, then **Copy output** and paste it here. Remove list names you don't want to share.
+      render: text
+  - type: textarea
+    id: client-log
+    attributes:
+      label: Client log or error message (optional)
+      description: For example from `~/Library/Logs/Claude/mcp-server-apple-reminders.log`.
+      render: text

@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an improvement or a new tool.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe what you'd like your assistant to be able to do with Reminders, or what should change in the app.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution (optional)
+  - type: markdown
+    attributes:
+      value: |
+        Note: list sections, tags, subtasks and flags have no public Apple API, so the server can't support them.

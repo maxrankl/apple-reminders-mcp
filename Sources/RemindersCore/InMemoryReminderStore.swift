@@ -116,16 +116,18 @@ public actor InMemoryReminderStore: ReminderStore {
 
     /// A store with a few sample reminders for `--demo`.
     public static func demo() async -> InMemoryReminderStore {
-        let store = InMemoryReminderStore()
+        var lists = defaultLists
+        lists[0] = ListRecord(id: "L-work", title: "Work", sourceTitle: "iCloud", sourceType: "caldav", allowsModifications: true)
+        let store = InMemoryReminderStore(lists: lists)
         let codec = DateCodec()
         let today = codec.components(of: Date())
         await store.seed(ReminderRecord(
-            id: "demo-1", externalId: "demo-ext-1", listId: "L-thesis", listTitle: "Masterarbeit",
-            title: "Outline chapter 3", notes: "Sample data from --demo",
+            id: "demo-1", externalId: "demo-ext-1", listId: "L-work", listTitle: "Work",
+            title: "Draft project proposal", notes: "Sample data from --demo",
             due: .date(year: today.year ?? 2027, month: today.month ?? 1, day: today.day ?? 1), priority: 1))
         await store.seed(ReminderRecord(
-            id: "demo-2", externalId: "demo-ext-2", listId: "L-thesis", listTitle: "Masterarbeit",
-            title: "Email supervisor", due: .dateTime(Date().addingTimeInterval(7200)), priority: 5))
+            id: "demo-2", externalId: "demo-ext-2", listId: "L-work", listTitle: "Work",
+            title: "Email the team", due: .dateTime(Date().addingTimeInterval(7200)), priority: 5))
         await store.seed(ReminderRecord(
             id: "demo-3", externalId: "demo-ext-3", listId: "L-private", listTitle: "Private",
             title: "Buy milk", completed: true, completionDate: Date().addingTimeInterval(-3600)))

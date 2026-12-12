@@ -29,10 +29,10 @@ public struct ToolError: Error, Equatable, Sendable, CustomStringConvertible {
 
     /// The user-facing hint for permission problems. Names the exact System Settings pane.
     public static let permissionHint =
-        "Open System Settings > Privacy & Security > Reminders and allow full access for the app "
-        + "that launches this server (for example Claude, or Terminal if you run it from a terminal). "
-        + "Then fully quit and restart that app. You can trigger the permission prompt from Terminal "
-        + "with: reminders-mcp --authorize"
+        "Open the Reminders MCP app and click 'Grant access…', or allow Reminders MCP in System "
+        + "Settings > Privacy & Security > Reminders. If you run the server with "
+        + "REMINDERS_MCP_DIRECT=1, the app that launches it (for example Terminal) needs the "
+        + "permission instead; trigger the prompt from there with: reminders-mcp --authorize"
 
     public static func accessDenied(status: AuthorizationState) -> ToolError {
         let reason: String

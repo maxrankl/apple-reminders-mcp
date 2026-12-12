@@ -48,6 +48,9 @@ MCP client (e.g. Claude) ──stdio──▶ reminders-mcp --stdio  ──XPC (
   are parsed strictly, and `delete_reminder` also requires `confirm_title` to equal the
   reminder's exact title. Reminder URLs with the schemes `file`, `javascript`, `vbscript`,
   `data` and `applescript` are rejected.
+- **Client configuration.** When you click **Add to …** in the app, it edits only its own
+  `apple-reminders` entry in that client's config file, writes atomically, keeps a backup copy
+  next to the file, and refuses files it can't parse. It never adds environment variables.
 - **Logs** are written to `~/Library/Logs/Reminders MCP/` with permissions for your user only.
   They may contain list names, reminder ids and error messages, but not reminder notes.
 

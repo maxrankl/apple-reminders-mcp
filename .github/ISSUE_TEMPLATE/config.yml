@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/maxrankl/apple-reminders-mcp/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: Client setup guide
+    url: https://github.com/maxrankl/apple-reminders-mcp/blob/main/docs/CLIENTS.md
+    about: Step-by-step setup for Claude, ChatGPT/Codex, Cursor, Grok Build, VS Code, LM Studio, Gemini CLI and Ollama.
