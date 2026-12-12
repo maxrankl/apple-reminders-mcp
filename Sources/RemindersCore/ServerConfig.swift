@@ -6,8 +6,11 @@ import Foundation
 /// - environment variables of the MCP process (set in the MCP client's config), and
 /// - the settings made in the Reminders MCP app.
 ///
-/// The combination is always the stricter one, except that delete only needs to be switched
-/// on in one place (and is never possible in read-only mode or when the environment says 0).
+/// The combination is always the stricter one. When app settings exist (the normal case, and
+/// always in the background agent), they are the ceiling: the environment is supplied by
+/// whichever process starts the bridge, so it can only take permissions away, never add them.
+/// Only without app settings (direct mode outside the app bundle, demo) can the environment
+/// switch delete on.
 public struct ServerConfig: Sendable, Equatable, Codable {
     /// Allowed list titles (exact match). `nil` = no title restriction.
     public var allowedListTitles: Set<String>?
@@ -33,7 +36,12 @@ public struct ServerConfig: Sendable, Equatable, Codable {
     public static func effective(environment env: EnvironmentConfig, app: AppSettings?) -> ServerConfig {
         let appIDs: Set<String>? = (app?.restrictLists ?? false) ? Set(app?.allowedListIDs ?? []) : nil
         let readOnly = (env.readOnly ?? false) || (app?.readOnly ?? false)
-        var allowDelete = (env.allowDelete ?? false) || (app?.allowDelete ?? false)
+        var allowDelete: Bool
+        if let app {
+            allowDelete = app.allowDelete
+        } else {
+            allowDelete = env.allowDelete ?? false
+        }
         if env.allowDelete == false { allowDelete = false }
         if readOnly { allowDelete = false }
         return ServerConfig(
@@ -59,8 +67,8 @@ public struct ServerConfig: Sendable, Equatable, Codable {
 /// - `REMINDERS_MCP_LISTS`: comma-separated allowlist of list titles. If the variable is set
 ///   but contains no names (e.g. `""`), no list is accessible (fail closed).
 /// - `REMINDERS_MCP_READONLY=1`: disables every write tool.
-/// - `REMINDERS_MCP_ALLOW_DELETE=1`: enables `delete_reminder`; `=0` forces it off even if the
-///   app allows it.
+/// - `REMINDERS_MCP_ALLOW_DELETE=0` forces `delete_reminder` off even if the app allows it.
+///   `=1` only has an effect when there are no app settings (direct mode without the app).
 public struct EnvironmentConfig: Sendable, Equatable, Codable {
     public static let listsVariable = "REMINDERS_MCP_LISTS"
     public static let readOnlyVariable = "REMINDERS_MCP_READONLY"

@@ -35,7 +35,7 @@ let usage = """
     Environment (optional, can only restrict further what the app allows):
       REMINDERS_MCP_LISTS=Masterarbeit,…   only these list titles
       REMINDERS_MCP_READONLY=1             disable all write tools
-      REMINDERS_MCP_ALLOW_DELETE=1|0       enable/disable delete_reminder
+      REMINDERS_MCP_ALLOW_DELETE=0         force delete_reminder off
       REMINDERS_MCP_DIRECT=1               --stdio without the background agent (the process
                                            that launches the server then needs Reminders access)
 
@@ -133,15 +133,18 @@ case "--self-test":
             return 1
         }
         var created = false
+        var testListID = ""
         do {
-            created = try await store.ensureTestList().created
+            let result = try await store.ensureTestList()
+            created = result.created
+            testListID = result.list.id
         } catch {
             print("Could not create the list \(SelfTest.listName): \(error)")
             return 1
         }
         let ok = await SelfTest.run(service: ToolService(store: store)) { print($0) }
         if created {
-            _ = try? await store.removeTestList()
+            _ = try? await store.removeTestList(id: testListID)
             print("Removed the temporary list \(SelfTest.listName).")
         }
         return ok ? 0 : 1

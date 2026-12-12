@@ -43,8 +43,8 @@ public struct AccessPolicy: Sendable {
         if !config.allowDelete {
             throw ToolError(
                 .deleteDisabled,
-                "Deleting reminders is disabled. Enable 'Allow deleting reminders' in the Reminders MCP "
-                    + "app (or set \(EnvironmentConfig.allowDeleteVariable)=1).")
+                "Deleting reminders is disabled. The user can enable 'Allow deleting reminders' in the "
+                    + "Reminders MCP app (unless \(EnvironmentConfig.allowDeleteVariable)=0 is set).")
         }
     }
 

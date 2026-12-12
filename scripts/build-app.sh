@@ -18,8 +18,8 @@ SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 BINARIES=()
 for ARCH in arm64 x86_64; do
     TRIPLE="${ARCH}-apple-macosx13.0"
-    swift build -c release --triple "$TRIPLE"
-    BINARIES+=("$(swift build -c release --triple "$TRIPLE" --show-bin-path)/reminders-mcp")
+    swift build -c release --force-resolved-versions --triple "$TRIPLE"
+    BINARIES+=("$(swift build -c release --force-resolved-versions --triple "$TRIPLE" --show-bin-path)/reminders-mcp")
 done
 mkdir -p build
 lipo -create "${BINARIES[@]}" -output build/reminders-mcp
@@ -36,11 +36,15 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 SIGN_ARGS=(--force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID")
 if [ "$SIGN_IDENTITY" != "-" ]; then
-    SIGN_ARGS+=(--options runtime --timestamp)
+    # Developer ID: hardened runtime (required for notarization) plus the one resource-access
+    # entitlement EventKit needs under it. See Support/RemindersMCP.entitlements.
+    SIGN_ARGS+=(--options runtime --timestamp --entitlements Support/RemindersMCP.entitlements)
 fi
 codesign "${SIGN_ARGS[@]}" "$APP"
 codesign --verify --strict --verbose=2 "$APP"
 plutil -lint "$APP/Contents/Info.plist" "$APP/Contents/Library/LaunchAgents/$AGENT_PLIST"
 
 ditto -c -k --keepParent "$APP" build/Reminders-MCP.zip
+(cd build && shasum -a 256 Reminders-MCP.zip > Reminders-MCP.zip.sha256)
+cat build/Reminders-MCP.zip.sha256
 echo "Built $APP and build/Reminders-MCP.zip"

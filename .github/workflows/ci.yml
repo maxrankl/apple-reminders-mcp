@@ -6,8 +6,14 @@ on:
     tags: ["v*"]
   pull_request:
 
+# Least privilege: every job can only read the repository. The release job below is the
+# only one that gets write access, and only runs for v* tags.
 permissions:
-  contents: write  # only used to attach the app to a GitHub release for v* tags
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   linux:
@@ -15,9 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     steps:
-      - uses: actions/checkout@v5
-      - run: swift build
-      - run: swift test
+      # Third-party actions are pinned to full commit SHAs (Dependabot keeps them current).
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Fail instead of silently resolving different dependency versions than Package.resolved.
+      - run: swift build --force-resolved-versions
+      - run: swift test --force-resolved-versions
       - name: MCP stdio smoke test (demo data)
         run: |
           # Keep stdin open briefly: the server stops at EOF.
@@ -35,22 +45,44 @@ jobs:
     name: Build, test and bundle the app (macOS)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v5
+      # Third-party actions are pinned to full commit SHAs (Dependabot keeps them current).
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - run: swift --version && sw_vers
-      - run: swift build
-      - run: swift test
+      # Fail instead of silently resolving different dependency versions than Package.resolved.
+      - run: swift build --force-resolved-versions
+      - run: swift test --force-resolved-versions
       - run: scripts/build-app.sh
       - name: Check the embedded Info.plist and bundle layout
         run: |
           otool -s __TEXT __info_plist ".build/debug/reminders-mcp" | head -3
           ls -R "build/Reminders MCP.app"
           "build/Reminders MCP.app/Contents/MacOS/reminders-mcp" --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Reminders-MCP
-          path: build/Reminders-MCP.zip
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
+          path: |
+            build/Reminders-MCP.zip
+            build/Reminders-MCP.zip.sha256
+
+  release:
+    name: Attach the app to the GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the release and upload the zip
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Reminders-MCP
+      - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" build/Reminders-MCP.zip --title "${GITHUB_REF_NAME}" --generate-notes || gh release upload "${GITHUB_REF_NAME}" build/Reminders-MCP.zip --clobber
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum -c Reminders-MCP.zip.sha256
+          gh release create "$TAG" Reminders-MCP.zip Reminders-MCP.zip.sha256 --title "$TAG" --generate-notes \
+            || gh release upload "$TAG" Reminders-MCP.zip Reminders-MCP.zip.sha256 --clobber

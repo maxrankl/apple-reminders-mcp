@@ -66,10 +66,10 @@ These can only **narrow** what the app allows:
 |----------|--------|
 | `REMINDERS_MCP_LISTS=Masterarbeit,Uni` | Only lists with these exact titles (comma-separated). If set but empty, **no** list is accessible |
 | `REMINDERS_MCP_READONLY=1` | Read-only, whatever the app says. Unrecognised values count as `1` |
-| `REMINDERS_MCP_ALLOW_DELETE=1` / `=0` | `1` enables delete (unless read-only), `0` forces it off even if the app enables it |
+| `REMINDERS_MCP_ALLOW_DELETE=0` | Forces delete off even if the app enables it. (`=1` only matters in direct mode without the app; it never overrides the app's setting) |
 | `REMINDERS_MCP_DIRECT=1` | Skip the background service and use EventKit inside the `--stdio` process (see *Permissions*) |
 
-**Combination rule:** a list must pass both the app's selection and `REMINDERS_MCP_LISTS`. Read-only applies if either source sets it. Delete needs to be enabled in one place and not disabled (`=0`) in the other, and is always off in read-only mode.
+**Combination rule:** a list must pass both the app's selection and `REMINDERS_MCP_LISTS`. Read-only applies if either source sets it. Delete must be enabled in the app and not disabled with `=0`, and is always off in read-only mode. The environment can never grant more than the app allows.
 
 ### Claude Desktop `claude_desktop_config.json`
 
