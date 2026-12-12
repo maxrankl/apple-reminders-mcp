@@ -76,7 +76,7 @@ public enum ToolCatalog {
     }
 
     static let idProperty = string(
-        "Reminder id (calendarItemIdentifier) as returned by other tools. An external_id is accepted as a fallback.",
+        "Reminder id as returned by list_reminders or create_reminder. An external_id is accepted as a fallback. Ids can change after a full iCloud sync; if one is not found, list the reminders again.",
         minLength: 1)
 
     static let priorityProperty = integer(
@@ -87,7 +87,10 @@ public enum ToolCatalog {
             name: ToolName.listLists.rawValue,
             title: "List reminder lists",
             description:
-                "Returns every accessible Reminders list with id, title, account (source) and open/completed counts.",
+                "Returns the Reminders lists this server may access, with id, title, account (source), "
+                + "whether the list can be changed, and open/completed counts. Call this first to learn "
+                + "the exact list titles; lists the user has not allowed in the Reminders MCP app are "
+                + "never shown.",
             inputSchema: object([:]),
             readOnly: true, destructive: false, idempotent: true),
         ToolDefinition(
@@ -95,31 +98,38 @@ public enum ToolCatalog {
             title: "List reminders",
             description:
                 "Lists reminders, optionally filtered by list, status, due date range and text search. "
-                + "Due filters: due_after is inclusive, due_before is exclusive; reminders without a due "
-                + "date are excluded when a due filter is set. Results are sorted by due date "
-                + "(completed: by completion date, newest first).",
+                + "Defaults to open reminders in all accessible lists. Due filters: due_after is "
+                + "inclusive, due_before is exclusive; reminders without a due date are excluded when a "
+                + "due filter is set (e.g. today's reminders: due_after=<today>, due_before=<tomorrow>). "
+                + "Results are sorted by due date, undated last (completed: by completion date, newest "
+                + "first). If 'truncated' is true, narrow the filters or raise 'limit'.",
             inputSchema: object([
-                "list": string("List title or list id. Omit for all accessible lists.", minLength: 1),
+                "list": string("List title (as returned by list_lists, case-insensitive) or list id. Omit for all accessible lists.", minLength: 1),
                 "status": string(
                     "Which reminders to return. Default: open.", enumValues: ["open", "completed", "all"]),
                 "due_before": string("Only reminders due before this point. " + dateDescription),
                 "due_after": string("Only reminders due at or after this point. " + dateDescription),
-                "search": string("Case-insensitive text matched against title and notes.", minLength: 1),
+                "search": string("Case-insensitive substring matched against title and notes.", minLength: 1),
                 "limit": integer(
-                    "Maximum number of reminders to return.", min: 1, max: maxLimit,
+                    "Maximum number of reminders to return. Keep it small when you only need an overview.", min: 1, max: maxLimit,
                     defaultValue: defaultLimit),
             ]),
             readOnly: true, destructive: false, idempotent: true),
         ToolDefinition(
             name: ToolName.getReminder.rawValue,
             title: "Get reminder",
-            description: "Returns one reminder by id.",
+            description:
+                "Returns one reminder by id with all fields (notes, due date, priority, URL, recurrence). "
+                + "Use it to re-read a reminder, for example to get its exact title before deleting it.",
             inputSchema: object(["id": idProperty], required: ["id"]),
             readOnly: true, destructive: false, idempotent: true),
         ToolDefinition(
             name: ToolName.createReminder.rawValue,
             title: "Create reminder",
-            description: "Creates a reminder in the given list and returns it as saved.",
+            description:
+                "Creates a reminder in the given list and returns it as saved, including its id. "
+                + "Not idempotent: calling it twice creates two reminders. Alarms and recurrence are "
+                + "not supported by this server; tags, subtasks and flags have no public API.",
             inputSchema: object(
                 [
                     "list": string("List title or list id.", minLength: 1),
@@ -127,15 +137,16 @@ public enum ToolCatalog {
                     "notes": string("Notes."),
                     "due": string("Due date. " + dateDescription),
                     "priority": priorityProperty,
-                    "url": string("An absolute URL (with scheme) to attach."),
+                    "url": string("An absolute URL with scheme (for example https://…) to attach."),
                 ], required: ["list", "title"]),
             readOnly: false, destructive: false, idempotent: false),
         ToolDefinition(
             name: ToolName.updateReminder.rawValue,
             title: "Update reminder",
             description:
-                "Changes fields of a reminder. Omitted fields stay unchanged; 'due', 'notes' and 'url' "
-                + "accept null to clear them. 'list' moves the reminder to another list.",
+                "Changes fields of a reminder and returns it as saved. Omitted fields stay unchanged; "
+                + "'due', 'notes' and 'url' accept null to clear them. 'list' moves the reminder to "
+                + "another accessible list. To complete or reopen it, use set_completed.",
             inputSchema: object(
                 [
                     "id": idProperty,
@@ -150,7 +161,9 @@ public enum ToolCatalog {
         ToolDefinition(
             name: ToolName.setCompleted.rawValue,
             title: "Complete or reopen reminder",
-            description: "Marks a reminder as completed (true) or open (false).",
+            description:
+                "Marks a reminder as completed (true) or open again (false) and returns it. For a "
+                + "repeating reminder, Reminders may advance it to its next occurrence.",
             inputSchema: object(
                 ["id": idProperty, "completed": boolean("true = completed, false = open.")],
                 required: ["id", "completed"]),
@@ -159,12 +172,14 @@ public enum ToolCatalog {
             name: ToolName.deleteReminder.rawValue,
             title: "Delete reminder",
             description:
-                "Permanently deletes a reminder. Only available when the user has enabled 'Allow deleting "
-                + "reminders' in the Reminders MCP app, and only if confirm_title exactly matches the reminder's title.",
+                "Permanently deletes a reminder; this cannot be undone. Works only when the user has "
+                + "enabled 'Allow deleting reminders' in the Reminders MCP app (otherwise the error code "
+                + "is delete_disabled), and only if confirm_title exactly matches the reminder's current "
+                + "title. Prefer set_completed unless the user explicitly asked to delete.",
             inputSchema: object(
                 [
                     "id": idProperty,
-                    "confirm_title": string("Must equal the reminder's current title exactly."),
+                    "confirm_title": string("Must equal the reminder's current title exactly (case and spaces included). Use get_reminder to read it."),
                 ], required: ["id", "confirm_title"]),
             readOnly: false, destructive: true, idempotent: false),
     ]

@@ -297,7 +297,8 @@ public final class ToolService: Sendable {
         guard confirmation == existing.title else {
             throw ToolError(
                 .confirmationMismatch,
-                "confirm_title does not exactly match the reminder's title; nothing was deleted.")
+                "confirm_title does not exactly match the reminder's title; nothing was deleted. "
+                    + "Call get_reminder to read the exact title.")
         }
         if let list = try await store.lists().first(where: { $0.id == existing.listId }) {
             try requireModifiable(list)
