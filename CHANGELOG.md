@@ -4,42 +4,39 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+First public release.
+
 ### Added
 
-- Installer disk image: releases include **Reminders-MCP.dmg**. Open it and drag the app onto Applications. It's built with macOS's own `hdiutil` (`scripts/build-dmg.sh`), and the zip is still published.
-- MIT license (`LICENSE`) and `THIRD_PARTY_NOTICES.md` with the licenses of the bundled Swift packages. Both are copied into the app's `Contents/Resources/`.
-- Reminders with a due time now notify: `create_reminder` and `update_reminder` add an alarm at the due time, and `alert_minutes_before` sets an earlier one or (with `null`) none. Changing the due time moves the alarm.
-- Repeating reminders: `recurrence` on `create_reminder` and `update_reminder` (daily, weekly on given weekdays, monthly on given days, yearly; interval, end date or count). `null` stops the repeat.
-- `create_reminders` creates up to 50 reminders in one call, and `set_completed` accepts `ids` for up to 50 reminders. Both are all-or-nothing.
-- `list_lists` returns the Mac's current local time (`now`) and `time_zone`, so relative dates like "tomorrow" resolve correctly.
+- **Notifications for timed reminders:** `create_reminder` and `update_reminder` add an alarm at the due time. `alert_minutes_before` sets an earlier one, or `null` sets none. Changing the due time moves the alarm.
+- **Repeating reminders:** `recurrence` on `create_reminder` and `update_reminder`: daily, weekly on given weekdays, monthly on given days, or yearly, with an interval, end date or count. `null` stops the repeat.
+- **Batch tools:** `create_reminders` creates up to 50 reminders in one call, and `set_completed` accepts `ids` for up to 50 reminders. Both are all-or-nothing.
+- `list_lists` returns the Mac's current local time (`now`) and `time_zone`, so relative dates like "tomorrow" resolve correctly. It also returns `writable` for each list.
+- `list_reminders` takes `compact: true` for a short shape per reminder, and `completed_after` / `completed_before` to filter by completion date.
 - Reminder output gains `alarms`, `alert_minutes_before` and `recurrence_rule`.
-- Access per list: every list in the app has a checkbox and an **Access** menu (Hidden, Read, Read & write). Tick several lists (or **Select all**) to set their access in one go. Read lists can be read but not changed; `list_lists` reports this as `writable`. Existing selections carry over unchanged.
-- `list_reminders` takes `compact: true` for a short shape per reminder (id, title, list, due, priority, completed, repeats), and `completed_after` / `completed_before` to filter by completion date. EventKit applies that date range itself.
-- **Check for updates** button in the app: one HTTPS request to GitHub, only when clicked, which opens the release page if a newer version exists. Nothing is downloaded or installed automatically, and the MCP server itself stays offline.
+- **Access per list** in the app: each list has a checkbox and an **Access** menu (Hidden, Read, Read & write). Tick several lists, or use **Select all**, to set their access in one go.
+- **Installer disk image:** releases include **Reminders-MCP.dmg**. Open it and drag the app onto Applications. The zip is still published.
+- **Check for updates** button in the app. It makes one HTTPS request to GitHub, only when clicked, and opens the release page if a newer version exists. Nothing is downloaded or installed automatically, and the MCP server itself stays offline.
 - The self-test checks alarms, recurrence and the batch tools, and reports what completing a repeating reminder does on this Mac.
+- App icon and logo, MIT license (`LICENSE`) and `THIRD_PARTY_NOTICES.md`. Both license files ship inside the app.
 
 ### Changed
 
-- The app's global **Read-only** switch is gone: access is set per list. A read-only setting from 0.1 is converted the first time the app shows your lists (every visible list becomes Read). `REMINDERS_MCP_READONLY=1` still works per client. **Allow deleting reminders** now sits directly under the lists.
-- After an update, the app registers the background service again by itself. Before, launchd could keep refusing to start the agent of the replaced build (*spawn failed*, exit code 78), and MCP clients waited forever. **Test connection** also re-registers once before reporting a failure, and **Collect diagnostics** points out this case.
-- The MCP bridge fails within about 5 seconds with a clear message when the background service can't be reached, instead of waiting 60 seconds on every call.
+- The global **Read-only** switch is replaced by access per list. A read-only setting from a 0.1 build is converted the first time the app shows your lists: every visible list becomes Read. `REMINDERS_MCP_READONLY=1` still works per client.
 - `list_lists` no longer loads the completed history: `completed_count` is `null` unless you pass `include_completed_counts: true`.
+- Shorter README. The details moved to `docs/`.
 
 ### Fixed
 
-- Reminders created with a due time could stay silent, because a due date alone doesn't make Reminders notify; that takes an alarm.
-
-### Added
-
-- App icon and logo (`docs/images/logo.svg`, rendered by `scripts/render-icons.py`).
-
-### Changed
-
-- Shorter README focused on the pitch and installation; details moved to `docs/`.
+- Reminders created with a due time could stay silent, because a due date alone doesn't make Reminders notify. That takes an alarm.
+- After an update, the app registers the background service again by itself. Before, launchd could keep refusing to start the agent of the replaced build (*spawn failed*, exit code 78), and MCP clients waited forever. **Test connection** also re-registers once before reporting a failure.
+- The MCP bridge fails within about 5 seconds with a clear message when the background service can't be reached, instead of waiting 60 seconds on every call.
 
 ## [0.1.0]
 
-First public release.
+Development builds; not published as a release.
 
 ### Added
 
@@ -58,5 +55,5 @@ First public release.
 - URLs with `file:`, `javascript:` and similar schemes are rejected; logs are private to the user.
 - See [SECURITY.md](https://github.com/maxrankl/apple-reminders-mcp/blob/main/SECURITY.md) for the threat model.
 
-[Unreleased]: https://github.com/maxrankl/apple-reminders-mcp/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/maxrankl/apple-reminders-mcp/releases/tag/v0.1.0
+[Unreleased]: https://github.com/maxrankl/apple-reminders-mcp/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/maxrankl/apple-reminders-mcp/releases/tag/v0.2.0
