@@ -193,7 +193,7 @@ Other hosts work the same way: [ollmcp (mcp-client-for-ollama)](https://github.c
 
 ## Any other MCP client
 
-Use the command and argument at the top of this page with the **stdio** transport. Most clients accept the Claude Desktop JSON format. Optional `env` variables can restrict access further (see the [README](../README.md#environment-variables-optional-in-the-clients-config)).
+Use the command and argument at the top of this page with the **stdio** transport. Most clients accept the Claude Desktop JSON format. Optional `env` variables can restrict access further (see [CONFIGURATION.md](CONFIGURATION.md#environment-variables-optional-in-the-clients-config)).
 
 To try the tools without a client, use the [MCP Inspector](https://github.com/modelcontextprotocol/inspector):
 

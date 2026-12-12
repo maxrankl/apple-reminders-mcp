@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- App icon and logo (`docs/images/logo.svg`, rendered by `scripts/render-icons.py`).
+
+### Changed
+
+- Shorter README focused on the pitch and installation; details moved to `docs/`.
+
 ## [0.1.0]
 
 First public release.

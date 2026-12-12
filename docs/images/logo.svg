@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Reminders MCP</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B6CFF"/>
+      <stop offset="1" stop-color="#1FB8A6"/>
+    </linearGradient>
+    <linearGradient id="check" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B6CFF"/>
+      <stop offset="1" stop-color="#1FB8A6"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0B1440" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <!-- macOS icon grid: 824 px rounded square centred on a 1024 px canvas -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)" filter="url(#shadow)"/>
+  <!-- the list card -->
+  <rect x="236" y="250" width="552" height="524" rx="64" fill="#FFFFFF"/>
+  <!-- row 1: done -->
+  <circle cx="330" cy="370" r="44" fill="url(#check)"/>
+  <path d="M308 371 l16 16 l30 -32" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="404" y="352" width="300" height="36" rx="18" fill="#C9CEF2"/>
+  <!-- row 2: done -->
+  <circle cx="330" cy="512" r="44" fill="url(#check)"/>
+  <path d="M308 513 l16 16 l30 -32" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="404" y="494" width="240" height="36" rx="18" fill="#C9CEF2"/>
+  <!-- row 3: open -->
+  <circle cx="330" cy="654" r="38" fill="none" stroke="#B4BBEA" stroke-width="12"/>
+  <rect x="404" y="636" width="270" height="36" rx="18" fill="#E3E6F8"/>
+  <!-- connection badge: an assistant linked to the list -->
+  <circle cx="770" cy="770" r="118" fill="#0E1A4F"/>
+  <circle cx="770" cy="770" r="118" fill="none" stroke="#FFFFFF" stroke-width="16"/>
+  <path d="M722 800 h96" stroke="#7FE3D4" stroke-width="18" stroke-linecap="round"/>
+  <circle cx="722" cy="800" r="24" fill="#7FE3D4"/>
+  <circle cx="818" cy="800" r="24" fill="#FFFFFF"/>
+  <path d="M770 694 l12 28 l28 12 l-28 12 l-12 28 l-12 -28 l-28 -12 l28 -12 z" fill="#FFFFFF"/>
+</svg>
