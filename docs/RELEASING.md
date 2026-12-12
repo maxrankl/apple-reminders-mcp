@@ -18,8 +18,10 @@ The CI workflow then runs the Linux and macOS jobs, and the `release` job:
 
 - fails if the tag doesn't match `AppIdentity.version` and `CFBundleShortVersionString`;
 - creates the GitHub release with the notes from the matching `CHANGELOG.md` section plus install instructions;
-- attaches `Reminders-MCP.zip` and `Reminders-MCP.zip.sha256`.
+- attaches the installer disk image `Reminders-MCP.dmg` (built by `scripts/build-dmg.sh`), `Reminders-MCP.zip`, and a `.sha256` file for each.
+
+The disk image's background comes from `Support/dmg-background.png` and `@2x.png`; re-render them with `scripts/render-dmg-background.py` if the text or layout changes. Arranging the window uses Finder scripting; if a runner doesn't allow it, the build prints a warning and the image still works, just without the background layout.
 
 Tags with a suffix such as `v0.2.0-beta.1` are published as pre-releases (the version check still compares against the full `0.2.0-beta.1`).
 
-The app is ad-hoc signed and not notarized. To ship a notarized build later, build with `SIGN_IDENTITY="Developer ID Application: …"` and notarize the zip with `xcrun notarytool`; that needs a paid Apple Developer account.
+The app is ad-hoc signed and not notarized. To ship a notarized build later, build with `SIGN_IDENTITY="Developer ID Application: …"` (the disk image is then signed too) and notarize the disk image and the zip with `xcrun notarytool`; that needs a paid Apple Developer account.

@@ -28,10 +28,11 @@ Reminders MCP is a small Mac app that connects Apple Reminders to AI assistants 
 
 ### Option A: download the app (recommended)
 
-1. Download **Reminders-MCP.zip** from the [latest release](../../releases/latest), unzip it and move **Reminders MCP.app** to **Applications**.
-2. Open it. The app isn't notarized by Apple, so macOS blocks the first launch: go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+1. Download **Reminders-MCP.dmg** from the [latest release](../../releases/latest) and open it.
+2. Drag **Reminders MCP** onto the **Applications** folder in the window that appears, then eject the disk image.
+3. Open Reminders MCP from Applications. The app isn't notarized by Apple, so macOS blocks the first launch: go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
 
-Optionally, check the download against the published checksum: `shasum -a 256 -c Reminders-MCP.zip.sha256`.
+To update, do the same with the new version and choose **Replace**, then open the app once so it can reconnect its background service. Prefer a zip? **Reminders-MCP.zip** in the same release contains the same app. Optionally, check the download against its checksum: `shasum -a 256 -c Reminders-MCP.dmg.sha256`.
 
 ### Option B: build it yourself
 
@@ -40,7 +41,7 @@ You need a Mac with Xcode 16 or later (or just the Xcode command line tools: `xc
 ```sh
 git clone https://github.com/maxrankl/apple-reminders-mcp.git
 cd apple-reminders-mcp
-scripts/build-app.sh
+scripts/build-app.sh                 # also: scripts/build-dmg.sh for the installer disk image
 mv "build/Reminders MCP.app" /Applications/
 open "/Applications/Reminders MCP.app"
 ```
