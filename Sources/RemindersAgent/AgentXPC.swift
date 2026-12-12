@@ -159,10 +159,24 @@ public final class AgentClient: ToolBackend, @unchecked Sendable {
     private let connection: NSXPCConnection
 
     public static let unavailableHint =
-        "The Reminders MCP background service could not be reached. Open the Reminders MCP app, "
-        + "turn on 'Allow MCP clients to connect' and, if macOS asks, allow it in System Settings > "
-        + "General > Login Items & Extensions. If it is already on, click 'Re-register background "
-        + "service' in the app, then 'Collect diagnostics'. After updating the app, restart the MCP client."
+        "The Reminders MCP background service could not be reached. If you just installed or updated "
+        + "the app, open Reminders MCP once: it registers the background service again for the new "
+        + "version. Otherwise open the app, turn on 'Allow MCP clients to connect' and, if macOS asks, "
+        + "allow it in System Settings > General > Login Items & Extensions. If it is already on, click "
+        + "'Re-register background service', then 'Collect diagnostics'. Then restart the MCP client."
+
+    /// Whether the last exchange with the agent worked. While it isn't known to work, each call
+    /// first pings with a short timeout, so a broken service fails in seconds instead of hanging.
+    private let healthLock = NSLock()
+    private var healthy = false
+
+    private var isHealthy: Bool {
+        get { healthLock.lock(); defer { healthLock.unlock() }; return healthy }
+        set { healthLock.lock(); healthy = newValue; healthLock.unlock() }
+    }
+
+    /// Seconds the fail-fast ping may take.
+    let pingTimeout: TimeInterval = 5
 
     /// Seconds to wait for the agent before giving up on a call.
     let timeout: TimeInterval
@@ -196,6 +210,19 @@ public final class AgentClient: ToolBackend, @unchecked Sendable {
     public func call(name: String, arguments: [String: JSONValue], environment: EnvironmentConfig) async
         -> ToolResult
     {
+        if !isHealthy {
+            if case .failure(let error) = await ping(timeout: pingTimeout) {
+                return .failure(Self.unavailable(error))
+            }
+            isHealthy = true
+        }
+        let result = await forward(name: name, arguments: arguments, environment: environment)
+        return result
+    }
+
+    private func forward(name: String, arguments: [String: JSONValue], environment: EnvironmentConfig) async
+        -> ToolResult
+    {
         let encoder = JSONEncoder()
         let argumentData = (try? encoder.encode(arguments)) ?? Data("{}".utf8)
         let environmentData = (try? encoder.encode(environment)) ?? Data("{}".utf8)
@@ -203,11 +230,15 @@ public final class AgentClient: ToolBackend, @unchecked Sendable {
         let timeout = self.timeout
         return await withCheckedContinuation { continuation in
             let once = Once()
-            let proxy = connection.remoteObjectProxyWithErrorHandler { error in
-                once.run { continuation.resume(returning: .failure(Self.unavailable(error))) }
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+            let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] error in
                 once.run {
+                    self?.isHealthy = false
+                    continuation.resume(returning: .failure(Self.unavailable(error)))
+                }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
+                once.run {
+                    self?.isHealthy = false
                     let error = NSError(
                         domain: "RemindersMCP", code: 1,
                         userInfo: [NSLocalizedDescriptionKey: "no answer within \(Int(timeout)) s"])

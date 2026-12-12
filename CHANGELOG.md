@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 
 - The app's global **Read-only** switch is gone: access is set per list. A read-only setting from 0.1 is converted the first time the app shows your lists (every visible list becomes Read). `REMINDERS_MCP_READONLY=1` still works per client. **Allow deleting reminders** now sits directly under the lists.
+- After an update, the app registers the background service again by itself. Before, launchd could keep refusing to start the agent of the replaced build (*spawn failed*, exit code 78), and MCP clients waited forever. **Test connection** also re-registers once before reporting a failure, and **Collect diagnostics** points out this case.
+- The MCP bridge fails within about 5 seconds with a clear message when the background service can't be reached, instead of waiting 60 seconds on every call.
 - `list_lists` no longer loads the completed history: `completed_count` is `null` unless you pass `include_completed_counts: true`.
 
 ### Fixed

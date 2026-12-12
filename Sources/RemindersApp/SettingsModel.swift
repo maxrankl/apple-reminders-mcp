@@ -33,7 +33,20 @@ final class SettingsModel: ObservableObject {
         settings = AppSettings.load(from: .standard)
         agentStatus = SMAppService.agent(plistName: AppIdentity.launchAgentPlistName).status
         configuredCommands = Self.readConfiguredCommands()
-        Task { await reloadLists() }
+        Task {
+            await repairAgentRegistrationIfNeeded()
+            await reloadLists()
+        }
+    }
+
+    /// After the app was replaced by a new build, launchd may refuse to start the background
+    /// service until it is registered again for that build. Do it once, automatically.
+    func repairAgentRegistrationIfNeeded() async {
+        guard agent.status == .enabled, AgentRegistration.isStale() else { return }
+        Log.info("The app build changed since the background service was registered; registering it again.")
+        await reregisterAgent()
+        output = "Reminders MCP was updated, so the background service was registered again for "
+            + "this version. Restart your AI app if it was open.\n\n" + output
     }
 
     // MARK: Paths
@@ -195,8 +208,10 @@ final class SettingsModel: ObservableObject {
         do {
             if enabled {
                 try agent.register()
+                AgentRegistration.markRegistered()
             } else {
                 try agent.unregister()
+                AgentRegistration.forget()
             }
         } catch {
             output = "Could not change the background service: \(error.localizedDescription)"
@@ -214,15 +229,27 @@ final class SettingsModel: ObservableObject {
     func testConnection() async {
         busy = true
         defer { busy = false }
+        if case .success(let version) = await AgentClient().ping() {
+            agentReachable = true
+            output = "The background service answered (version \(version))."
+            return
+        }
+        // A common cause is a registration left over from an older build: register again once
+        // and retry before reporting a failure.
+        await reregisterAgent()
+        let repairLog = output
         switch await AgentClient().ping() {
         case .success(let version):
             agentReachable = true
-            output = "The background service answered (version \(version))."
+            output = "The background service didn't answer at first, so it was registered again. "
+                + "It answers now (version \(version)). Restart your AI app.\n\n" + repairLog
         case .failure(let error):
             agentReachable = false
-            output = "The background service did not answer: \(error.domain) \(error.code) "
-                + "(\(error.localizedDescription)).\nStatus: \(ServiceStatus.current().description)\n"
-                + "Try 'Re-register background service', then 'Collect diagnostics'."
+            output = "The background service did not answer, even after registering it again: "
+                + "\(error.domain) \(error.code) (\(error.localizedDescription)).\n"
+                + "Status: \(ServiceStatus.current().description)\n"
+                + "Check System Settings > General > Login Items & Extensions, then click 'Collect "
+                + "diagnostics' and attach the output to a bug report.\n\n" + repairLog
         }
     }
 
@@ -241,6 +268,7 @@ final class SettingsModel: ObservableObject {
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         do {
             try agent.register()
+            AgentRegistration.markRegistered()
             log.append("Registered the background service again.")
         } catch {
             log.append("Register failed: \((error as NSError).domain) \((error as NSError).code) (\(error.localizedDescription))")
