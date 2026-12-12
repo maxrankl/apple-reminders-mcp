@@ -104,7 +104,30 @@ struct SettingsView: View {
             } else if model.lists.isEmpty {
                 Text("No reminder lists found.").foregroundStyle(.secondary)
             } else {
+                HStack {
+                    Button {
+                        model.toggleAllChecked()
+                    } label: {
+                        Label(
+                            "Select all",
+                            systemImage: model.allCheckedState.all
+                                ? "checkmark.square.fill"
+                                : model.allCheckedState.some ? "minus.square.fill" : "square")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Check or uncheck every list.")
+                    Spacer()
+                }
                 Table(model.sortedLists, selection: $model.selectedListIDs) {
+                    TableColumn("") { list in
+                        Toggle(
+                            "Select \(list.title)",
+                            isOn: Binding(get: { model.isChecked(list) }, set: { model.setChecked(list, $0) })
+                        )
+                        .toggleStyle(.checkbox)
+                        .labelsHidden()
+                    }
+                    .width(22)
                     TableColumn("List") { list in
                         HStack(spacing: 6) {
                             Text(list.title)
@@ -142,8 +165,8 @@ struct SettingsView: View {
                 HStack {
                     Text(
                         model.selectedListIDs.isEmpty
-                            ? "Select lists (⌘- or ⇧-click for several), then:"
-                            : "\(model.selectedListIDs.count) selected:"
+                            ? "Check the lists to change, then set them to:"
+                            : "Set \(model.selectedListIDs.count) checked list(s) to:"
                     )
                     .font(.callout).foregroundStyle(.secondary)
                     ForEach(ListAccess.allCases, id: \.self) { access in
@@ -151,10 +174,9 @@ struct SettingsView: View {
                             .disabled(model.selectedListIDs.isEmpty)
                     }
                     Spacer()
-                    Button("Select all") { model.selectedListIDs = Set(model.lists.map(\.id)) }
-                    Button("None") { model.selectedListIDs = [] }
-                        .disabled(model.selectedListIDs.isEmpty)
                 }
+                Text("Tip: clicking rows with ⌘ or ⇧ checks several lists too.")
+                    .font(.footnote).foregroundStyle(.secondary)
 
                 if model.settings.readOnly {
                     Text("Read-only is on for all lists (below), so Read & write currently acts as Read.")

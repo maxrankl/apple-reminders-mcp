@@ -104,6 +104,23 @@ final class SettingsModel: ObservableObject {
         settings.setAccess(access, for: ids, allListIDs: lists.map(\.id))
     }
 
+    func isChecked(_ list: ListRecord) -> Bool { selectedListIDs.contains(list.id) }
+
+    func setChecked(_ list: ListRecord, _ checked: Bool) {
+        if checked { selectedListIDs.insert(list.id) } else { selectedListIDs.remove(list.id) }
+    }
+
+    /// State of the "select all" box: none, some or all lists checked.
+    var allCheckedState: (all: Bool, some: Bool) {
+        let ids = Set(lists.map(\.id))
+        let checked = selectedListIDs.intersection(ids)
+        return (!ids.isEmpty && checked.count == ids.count, !checked.isEmpty)
+    }
+
+    func toggleAllChecked() {
+        selectedListIDs = allCheckedState.all ? [] : Set(lists.map(\.id))
+    }
+
     func setAccessForSelection(_ access: ListAccess) {
         setAccess(access, for: sortedLists.map(\.id).filter { selectedListIDs.contains($0) })
     }

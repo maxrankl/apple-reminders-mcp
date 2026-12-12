@@ -11,7 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `create_reminders` creates up to 50 reminders in one call, and `set_completed` accepts `ids` for up to 50 reminders. Both are all-or-nothing.
 - `list_lists` returns the Mac's current local time (`now`) and `time_zone`, so relative dates like "tomorrow" resolve correctly.
 - Reminder output gains `alarms`, `alert_minutes_before` and `recurrence_rule`.
-- Access per list: the app's lists are now a table with one **Access** menu per list (Hidden, Read, Read & write). Select several lists (⌘-click, ⇧-click or **Select all**) to set their access in one go. Read lists can be read but not changed; `list_lists` reports this as `writable`. Existing selections carry over unchanged.
+- Access per list: the app's lists are now a table with one **Access** menu per list (Hidden, Read, Read & write). Tick several lists (or **Select all**) to set their access in one go. Read lists can be read but not changed; `list_lists` reports this as `writable`. Existing selections carry over unchanged.
 - `list_reminders` takes `compact: true` for a short shape per reminder (id, title, list, due, priority, completed, repeats), and `completed_after` / `completed_before` to filter by completion date. EventKit applies that date range itself.
 - **Check for updates** button in the app: one HTTPS request to GitHub, only when clicked, which opens the release page if a newer version exists. Nothing is downloaded or installed automatically, and the MCP server itself stays offline.
 - The self-test checks alarms, recurrence and the batch tools, and reports what completing a repeating reminder does on this Mac.
