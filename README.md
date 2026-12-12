@@ -152,11 +152,12 @@ These were verified in Apple's EventKit documentation (see [docs/ASSUMPTIONS.md]
 | Symptom | Fix |
 |---------|-----|
 | `access_denied` | Open the app and grant access, or allow **Reminders MCP** in **System Settings > Privacy & Security > Reminders**. If you use `REMINDERS_MCP_DIRECT=1`, the app that launches the server needs the permission instead (see the table above) |
-| "background service could not be reached" | In the app, turn on **Allow MCP clients to connect**, approve it in **System Settings > General > Login Items & Extensions**, then click **Test connection** |
+| "background service could not be reached" | The error names the cause and the service state. In the app: turn on **Allow MCP clients to connect**, approve **Reminders MCP** in **System Settings > General > Login Items & Extensions**, click **Re-register background service** (this fixes a registration that points to an older copy or location of the app), then **Test connection**. If it still fails, click **Collect diagnostics** › **Copy output** and include the text in a bug report |
 | Claude doesn't show the tools | Check that the app says *Configured* under Claude Desktop, then quit Claude with ⌘Q and reopen it. Claude's MCP log is in `~/Library/Logs/Claude/` |
 | A list is missing | It isn't selected in the app, or it's excluded by `REMINDERS_MCP_LISTS` |
 | `not_found` for an id that worked before | The local id changed after a full sync. List the reminders again |
 | Everything stopped working after an update | Re-grant Reminders access and re-approve the background service (see *Ad-hoc signing*) |
+| Where are the logs? | `~/Library/Logs/Reminders MCP/reminders-mcp.log` (app, bridge and background service; never reminder contents beyond error messages). **Collect diagnostics** shows the last lines |
 | You want to start over | Remove **Reminders MCP** in Privacy & Security > Reminders and in Login Items, then open the app again |
 
 ## Manual verification checklist

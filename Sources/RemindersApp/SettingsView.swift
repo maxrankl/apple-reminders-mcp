@@ -158,6 +158,7 @@ struct SettingsView: View {
             HStack {
                 Button("Test connection") { Task { await model.testConnection() } }
                     .disabled(!model.agentEnabled)
+                Button("Re-register background service") { Task { await model.reregisterAgent() } }
                 if model.agentStatus == .requiresApproval {
                     Button("Open Login Items Settings") { model.openLoginItems() }
                 }
@@ -187,10 +188,12 @@ struct SettingsView: View {
         Section("Diagnostics") {
             HStack {
                 Button("Run self-test") { Task { await model.runSelfTest() } }
+                    .disabled(model.authorization != .fullAccess)
                 Button("Check EventKit features") { Task { await model.runFeatureProbe() } }
+                    .disabled(model.authorization != .fullAccess)
+                Button("Collect diagnostics") { Task { await model.collectDiagnostics() } }
                 if model.busy { ProgressView().controlSize(.small) }
             }
-            .disabled(model.authorization != .fullAccess)
             Text(
                 "The self-test creates the temporary list MCP-Test, runs create, update, complete and delete "
                     + "in it, and removes it again. Your other lists are never touched."
@@ -203,7 +206,8 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
-                .frame(minHeight: 80, maxHeight: 220)
+                .frame(minHeight: 80, maxHeight: 260)
+                Button("Copy output") { model.copyOutput() }
             }
         }
     }

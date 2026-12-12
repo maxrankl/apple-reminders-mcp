@@ -65,7 +65,11 @@ let package = Package(
         .target(
             name: "RemindersAgent",
             dependencies: ["RemindersCore"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [
+                .linkedFramework("ServiceManagement", .when(platforms: [.macOS])),
+                .linkedFramework("Security", .when(platforms: [.macOS])),
+            ]
         ),
         .target(
             name: "RemindersApp",

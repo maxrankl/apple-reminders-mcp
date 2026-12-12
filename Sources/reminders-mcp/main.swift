@@ -80,6 +80,8 @@ case "--demo":
 #if os(macOS)
 case "--stdio":
     let direct = ProcessInfo.processInfo.environment["REMINDERS_MCP_DIRECT"] == "1"
+    Log.enableFileLog(role: "stdio")
+    Log.info("MCP bridge \(AppIdentity.version) started (parent pid \(getppid()), direct=\(direct)).")
     runAsync {
         let backend: any ToolBackend
         if direct {
@@ -101,6 +103,7 @@ case "--stdio":
     }
 
 case "--agent":
+    Log.enableFileLog(role: "agent")
     let service = ToolService(store: EventKitReminderStore())
     // App settings are re-read on every call, so changes in the window apply immediately.
     let backend = LocalToolBackend(service: service, appSettings: { AppSettings.load(from: .standard) })
@@ -153,6 +156,7 @@ case "--feature-probe":
     }
 
 case "":
+    Log.enableFileLog(role: "app")
     SettingsAppLauncher.run()
 #endif
 
