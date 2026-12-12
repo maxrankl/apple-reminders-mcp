@@ -43,7 +43,7 @@ jobs:
 
   macos:
     name: Build, test and bundle the app (macOS)
-    # macOS 26 ships Swift 6.2, the toolchain Package.resolved was produced with. (On macos-15,
+    # macOS 26 ships Swift 6.2 or newer, which can use the versions pinned in Package.resolved. (On macos-15,
     # Swift 6.1 cannot use the pinned versions and silently resolved older ones.)
     runs-on: macos-26
     steps:
