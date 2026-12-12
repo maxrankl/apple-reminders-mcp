@@ -159,8 +159,8 @@ public enum ToolCatalog {
             name: ToolName.deleteReminder.rawValue,
             title: "Delete reminder",
             description:
-                "Permanently deletes a reminder. Only available when the server was started with "
-                + "REMINDERS_MCP_ALLOW_DELETE=1, and only if confirm_title exactly matches the reminder's title.",
+                "Permanently deletes a reminder. Only available when the user has enabled 'Allow deleting "
+                + "reminders' in the Reminders MCP app, and only if confirm_title exactly matches the reminder's title.",
             inputSchema: object(
                 [
                     "id": idProperty,

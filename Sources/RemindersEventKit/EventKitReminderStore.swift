@@ -338,14 +338,13 @@ public actor EventKitReminderStore: ReminderStore {
         return (Self.listRecord(calendar), true)
     }
 
-    /// Removes every list titled exactly `MCP-Test` (and the reminders in it).
+    /// Removes the temporary `MCP-Test` list created by `ensureTestList`, by its identifier, so
+    /// a list of the same name that the user made themselves is never touched.
     @discardableResult
-    public func removeTestList() throws -> Int {
-        let lists = store.calendars(for: .reminder).filter { $0.title == SelfTest.listName }
-        for list in lists {
-            try store.removeCalendar(list, commit: true)
-        }
-        return lists.count
+    public func removeTestList(id: String) throws -> Bool {
+        guard let list = store.calendar(withIdentifier: id), list.title == SelfTest.listName else { return false }
+        try store.removeCalendar(list, commit: true)
+        return true
     }
 
     // MARK: Feature probe
@@ -358,9 +357,11 @@ public actor EventKitReminderStore: ReminderStore {
             return ["Reminders access is not granted; grant it first."]
         }
         var createdList = false
+        var createdListID: String?
         do {
             let (list, created) = try ensureTestList()
             createdList = created
+            createdListID = list.id
             guard let calendar = store.calendar(withIdentifier: list.id) else {
                 return ["The MCP-Test list could not be opened."]
             }
@@ -418,8 +419,8 @@ public actor EventKitReminderStore: ReminderStore {
         } catch {
             lines.append("Probe failed: \(error.localizedDescription)")
         }
-        if createdList {
-            _ = try? removeTestList()
+        if createdList, let createdListID {
+            _ = try? removeTestList(id: createdListID)
             lines.append("Temporary list MCP-Test removed.")
         }
         return lines

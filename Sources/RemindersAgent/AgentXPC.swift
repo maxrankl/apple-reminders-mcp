@@ -14,8 +14,13 @@ import RemindersCore
 }
 
 enum XPCSecurity {
-    /// Both sides only talk to processes with the same code-signing identity as themselves:
-    /// the same signing identifier and, for Developer ID builds, the same Team ID.
+    /// Both sides only talk to processes with the same code-signing identity as themselves.
+    ///
+    /// - Developer ID builds: same signing identifier, anchored to Apple, same Team ID.
+    /// - Ad-hoc builds: an identifier alone proves nothing (anyone can ad-hoc sign a binary
+    ///   with any identifier), so the peer must additionally be this exact executable: its
+    ///   code directory hash must match one of the architecture slices of our own binary.
+    ///
     /// Returns nil (no requirement) only if the own signature cannot be read.
     static let requirement: String? = {
         guard let path = Bundle.main.executableURL?.path,
@@ -24,10 +29,17 @@ enum XPCSecurity {
             Log.warning("Could not read this executable's code signature; XPC peers are not checked.")
             return nil
         }
-        if let team = info.teamID, !team.isEmpty {
-            return "identifier \"\(identifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
+        let base = "identifier \"\(identifier)\""
+        if let team = info.teamID, !team.isEmpty, !info.isAdHoc {
+            return base + " and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
         }
-        return "identifier \"\(identifier)\""
+        let hashes = SigningInfo.cdHashes(path: path)
+        guard !hashes.isEmpty else {
+            Log.warning("Could not read this executable's code directory hashes; XPC peers are checked by identifier only.")
+            return base
+        }
+        let pinned = hashes.map { "cdhash H\"\($0)\"" }.joined(separator: " or ")
+        return base + " and (" + pinned + ")"
     }()
 
     static func apply(to connection: NSXPCConnection) {
@@ -58,9 +70,21 @@ public final class AgentListener: NSObject, NSXPCListenerDelegate {
             "Agent \(AppIdentity.version) listening on \(AppIdentity.machServiceName) "
                 + "(executable: \(Bundle.main.executableURL?.path ?? "?"), "
                 + "peer requirement: \(XPCSecurity.requirement ?? "none"))")
+        // Hashes of the binary this agent was started from. If the app is updated or replaced
+        // on disk, the agent exits so launchd starts the new version on the next connection
+        // (an old agent would otherwise keep running stale code and, for ad-hoc builds, reject
+        // the new bridge's different code hash).
+        let executablePath = Bundle.main.executableURL?.path
+        let startupHashes = executablePath.map(SigningInfo.cdHashes(path:)) ?? []
         let timer = DispatchSource.makeTimerSource(queue: .global())
         timer.schedule(deadline: .now() + 15, repeating: 15)
         timer.setEventHandler { [activity, idleTimeout] in
+            if let executablePath, !startupHashes.isEmpty,
+                SigningInfo.cdHashes(path: executablePath) != startupHashes
+            {
+                Log.info("The app was updated or replaced on disk; exiting so launchd starts the new version.")
+                exit(0)
+            }
             if activity.isIdle(for: idleTimeout) {
                 Log.info("Agent idle; exiting (launchd starts it again on demand).")
                 exit(0)
@@ -138,7 +162,7 @@ public final class AgentClient: ToolBackend, @unchecked Sendable {
         "The Reminders MCP background service could not be reached. Open the Reminders MCP app, "
         + "turn on 'Allow MCP clients to connect' and, if macOS asks, allow it in System Settings > "
         + "General > Login Items & Extensions. If it is already on, click 'Re-register background "
-        + "service' in the app, then 'Collect diagnostics'."
+        + "service' in the app, then 'Collect diagnostics'. After updating the app, restart the MCP client."
 
     /// Seconds to wait for the agent before giving up on a call.
     let timeout: TimeInterval

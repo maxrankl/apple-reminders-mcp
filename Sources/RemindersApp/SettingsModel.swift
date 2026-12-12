@@ -249,17 +249,19 @@ final class SettingsModel: ObservableObject {
         output = "Running the self-test in the list \(SelfTest.listName)…\n"
         let lines = LineCollector()
         var createdList = false
+        var createdListID: String?
         do {
             let result = try await store.ensureTestList()
             createdList = result.created
+            createdListID = result.list.id
             if createdList { lines.append("Created the temporary list \(SelfTest.listName).") }
             let ok = await SelfTest.run(service: ToolService(store: store)) { lines.append($0) }
             lines.append(ok ? "Self-test passed." : "Self-test FAILED.")
         } catch {
             lines.append("Self-test could not start: \(error)")
         }
-        if createdList {
-            _ = try? await store.removeTestList()
+        if createdList, let createdListID {
+            _ = try? await store.removeTestList(id: createdListID)
             lines.append("Removed the temporary list \(SelfTest.listName).")
         }
         output += lines.text

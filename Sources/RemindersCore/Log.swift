@@ -52,13 +52,18 @@ private final class LogState: @unchecked Sendable {
         guard handle == nil else { return }
         self.role = role
         let fm = FileManager.default
-        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // The log can contain list names and error details: readable by this user only.
+        try? fm.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
         // Keep the file small: start over once it exceeds 1 MB.
         if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 1_000_000 {
             try? fm.removeItem(at: url)
         }
         if !fm.fileExists(atPath: url.path) {
-            _ = fm.createFile(atPath: url.path, contents: nil)
+            _ = fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        } else {
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         }
         handle = try? FileHandle(forWritingTo: url)
         _ = try? handle?.seekToEnd()

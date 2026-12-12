@@ -58,6 +58,18 @@ struct SafetyTests {
         #expect(ServerConfig.effective(environment: .init(allowDelete: true), app: nil).allowDelete)
     }
 
+    /// The environment comes from whoever starts the bridge (any local process can), so it
+    /// must never widen what the app allows.
+    @Test func environmentCannotEnableDeleteWhenAppDisallowsIt() {
+        let app = AppSettings(restrictLists: false, allowedListIDs: [], readOnly: false, allowDelete: false)
+        #expect(!ServerConfig.effective(environment: .init(allowDelete: true), app: app).allowDelete)
+        #expect(!ServerConfig.effective(environment: .init(allowDelete: true), app: .initial).allowDelete)
+        let readOnlyApp = AppSettings(restrictLists: false, allowedListIDs: [], readOnly: true, allowDelete: true)
+        let config = ServerConfig.effective(environment: .init(readOnly: false, allowDelete: true), app: readOnlyApp)
+        #expect(config.readOnly, "the environment cannot lift the app's read-only mode")
+        #expect(!config.allowDelete)
+    }
+
     @Test func initialAppSettingsExposeNoList() {
         let config = ServerConfig.effective(environment: .init(), app: .initial)
         #expect(config.allowedListIDs == [])
@@ -175,6 +187,20 @@ struct SafetyTests {
 
         let (created, createdObj) = await run("create_reminder", ["list": .string("Private"), "title": .string("x")], config: config, store: store)
         #expect(created.isError && code(createdObj) == "list_not_allowed")
+    }
+
+    @Test func dangerousURLSchemesAreRejected() async {
+        let store = InMemoryReminderStore()
+        for url in ["file:///etc/passwd", "javascript:alert(1)", "DATA:text/html,x", "applescript://com.apple.scripteditor?action=new"] {
+            let (result, obj) = await run(
+                "create_reminder", ["list": .string("Masterarbeit"), "title": .string("x"), "url": .string(url)],
+                config: ServerConfig(), store: store)
+            #expect(result.isError && code(obj) == "invalid_argument", "\(url) must be rejected")
+        }
+        let (ok, _) = await run(
+            "create_reminder", ["list": .string("Masterarbeit"), "title": .string("x"), "url": .string("https://example.com")],
+            config: ServerConfig(), store: store)
+        #expect(!ok.isError)
     }
 
     @Test func deleteRequiresSwitchAndExactTitle() async {

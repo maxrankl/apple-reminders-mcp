@@ -343,10 +343,19 @@ public final class ToolService: Sendable {
         return trimmed
     }
 
+    static let blockedURLSchemes: Set<String> = ["file", "javascript", "vbscript", "data", "applescript"]
+
     private func validatedURL(_ text: String) throws -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), let scheme = url.scheme, !scheme.isEmpty else {
             throw ToolError(.invalidArgument, "'url' must be an absolute URL such as https://example.com.")
+        }
+        // A reminder's URL is opened with one click in Reminders. Refuse schemes that run code
+        // or point into the local file system, so a manipulated model cannot plant them.
+        if Self.blockedURLSchemes.contains(scheme.lowercased()) {
+            throw ToolError(
+                .invalidArgument,
+                "'url' with the scheme '\(scheme)' is not allowed; use a web address or an app link.")
         }
         return trimmed
     }

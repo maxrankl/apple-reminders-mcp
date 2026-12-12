@@ -31,6 +31,29 @@ public struct SigningInfo: CustomStringConvertible {
             isValid: valid)
     }
 
+    /// The code directory hash (hex) of every architecture slice of the executable at `path`.
+    /// A universal binary has one per slice; which one a process runs depends on how it was
+    /// started (e.g. under Rosetta), so all of them are accepted.
+    public static func cdHashes(path: String) -> [String] {
+        let url = URL(fileURLWithPath: path) as CFURL
+        var hashes: [String] = []
+        for arch in ["arm64", "x86_64"] {
+            var staticCode: SecStaticCode?
+            let attributes = [kSecCodeAttributeArchitecture as String: arch] as CFDictionary
+            guard SecStaticCodeCreateWithPathAndAttributes(url, [], attributes, &staticCode) == errSecSuccess,
+                let code = staticCode
+            else { continue }
+            var rawInfo: CFDictionary?
+            guard SecCodeCopySigningInformation(code, [], &rawInfo) == errSecSuccess,
+                let info = rawInfo as? [String: Any],
+                let hash = info[kSecCodeInfoUnique as String] as? Data
+            else { continue }
+            let hex = hash.map { String(format: "%02x", $0) }.joined()
+            if !hashes.contains(hex) { hashes.append(hex) }
+        }
+        return hashes
+    }
+
     public var description: String {
         "identifier=\(identifier ?? "none") team=\(teamID ?? "none") adhoc=\(isAdHoc) valid=\(isValid)"
     }
