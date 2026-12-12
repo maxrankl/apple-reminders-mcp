@@ -8,6 +8,8 @@
 	<string>Reminders MCP</string>
 	<key>CFBundleDisplayName</key>
 	<string>Reminders MCP</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>reminders-mcp</string>
 	<key>CFBundlePackageType</key>

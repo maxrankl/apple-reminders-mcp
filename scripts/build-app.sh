@@ -32,6 +32,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Library/LaunchAgents" "$APP/Conten
 
 cp build/reminders-mcp "$APP/Contents/MacOS/reminders-mcp"
 cp Support/Info.plist "$APP/Contents/Info.plist"
+cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Support/LaunchAgent.plist "$APP/Contents/Library/LaunchAgents/$AGENT_PLIST"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 

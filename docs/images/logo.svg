@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Reminders MCP</title>
+  <!-- macOS icon grid: 824 px rounded square centred on a 1024 px canvas -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#FFFFFF"/>
+  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="#E4E4EA" stroke-width="4"/>
+  <!-- three lists, connected -->
+  <path d="M512 312 L330 632 L694 632 Z" fill="none" stroke="#C7C7CC" stroke-width="40" stroke-linejoin="round"/>
+  <circle cx="512" cy="312" r="92" fill="#007AFF"/>
+  <circle cx="330" cy="632" r="92" fill="#FF3B30"/>
+  <circle cx="694" cy="632" r="92" fill="#FF9500"/>
+</svg>
