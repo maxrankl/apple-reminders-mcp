@@ -33,6 +33,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Library/LaunchAgents" "$APP/Conten
 cp build/reminders-mcp "$APP/Contents/MacOS/reminders-mcp"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# License texts must ship with the binary (MIT for this project, Apache 2.0/MIT notices for dependencies).
+cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 cp Support/LaunchAgent.plist "$APP/Contents/Library/LaunchAgents/$AGENT_PLIST"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
