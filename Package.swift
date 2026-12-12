@@ -8,7 +8,9 @@
 //                      Builds and is unit-tested on macOS and Linux.
 //   RemindersEventKit  The only module that talks to EventKit (macOS only).
 //   RemindersMCP       The MCP protocol layer (official MCP Swift SDK, stdio transport).
-//   reminders-mcp      The executable: command-line modes and wiring.
+//   RemindersAgent     Local XPC link between the stdio bridge and the background agent (macOS).
+//   RemindersApp       The SwiftUI settings window (macOS).
+//   reminders-mcp      The single executable: settings app, --stdio bridge, --agent, CLI modes.
 
 import Foundation
 import PackageDescription
@@ -60,9 +62,22 @@ let package = Package(
             ],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
+        .target(
+            name: "RemindersAgent",
+            dependencies: ["RemindersCore"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .target(
+            name: "RemindersApp",
+            dependencies: ["RemindersCore", "RemindersEventKit", "RemindersAgent"],
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [.linkedFramework("ServiceManagement", .when(platforms: [.macOS]))]
+        ),
         .executableTarget(
             name: "reminders-mcp",
-            dependencies: ["RemindersCore", "RemindersEventKit", "RemindersMCP"],
+            dependencies: [
+                "RemindersCore", "RemindersEventKit", "RemindersMCP", "RemindersAgent", "RemindersApp",
+            ],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .unsafeFlags(

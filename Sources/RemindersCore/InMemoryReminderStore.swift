@@ -1,9 +1,9 @@
 import Foundation
 
-@testable import RemindersCore
-
-/// In-memory fake of the EventKit store used by the unit tests.
-actor InMemoryReminderStore: ReminderStore {
+/// In-memory store. Used by the unit tests and by `reminders-mcp --demo`, which serves the
+/// MCP protocol with sample data and no access to the real Reminders database (handy for the
+/// MCP Inspector, and on Linux).
+public actor InMemoryReminderStore: ReminderStore {
     var status: AuthorizationState
     var statusAfterRequest: AuthorizationState
     var listRecords: [ListRecord]
@@ -12,7 +12,7 @@ actor InMemoryReminderStore: ReminderStore {
     var requestCount = 0
     private var nextId = 1
 
-    init(
+    public init(
         status: AuthorizationState = .fullAccess, statusAfterRequest: AuthorizationState = .fullAccess,
         lists: [ListRecord] = InMemoryReminderStore.defaultLists
     ) {
@@ -21,30 +21,30 @@ actor InMemoryReminderStore: ReminderStore {
         self.listRecords = lists
     }
 
-    static let defaultLists = [
+    public static let defaultLists = [
         ListRecord(id: "L-thesis", title: "Masterarbeit", sourceTitle: "iCloud", sourceType: "caldav", allowsModifications: true),
         ListRecord(id: "L-private", title: "Private", sourceTitle: "iCloud", sourceType: "caldav", allowsModifications: true),
         ListRecord(id: "L-test", title: "MCP-Test", sourceTitle: "iCloud", sourceType: "caldav", allowsModifications: true),
         ListRecord(id: "L-shared", title: "Shared", sourceTitle: "Exchange", sourceType: "exchange", allowsModifications: false),
     ]
 
-    func seed(_ record: ReminderRecord) {
+    public func seed(_ record: ReminderRecord) {
         items[record.id] = record
     }
 
-    func authorizationStatus() async -> AuthorizationState { status }
+    public func authorizationStatus() async -> AuthorizationState { status }
 
-    func requestAccess() async -> AuthorizationState {
+    public func requestAccess() async -> AuthorizationState {
         requestCount += 1
         status = statusAfterRequest
         return status
     }
 
-    func prepareForCall() async { prepareCount += 1 }
+    public func prepareForCall() async { prepareCount += 1 }
 
-    func lists() async throws -> [ListRecord] { listRecords }
+    public func lists() async throws -> [ListRecord] { listRecords }
 
-    func reminders(status: ReminderStatusFilter, listIds: [String]) async throws -> [ReminderRecord] {
+    public func reminders(status: ReminderStatusFilter, listIds: [String]) async throws -> [ReminderRecord] {
         items.values.filter { r in
             guard listIds.contains(r.listId) else { return false }
             switch status {
@@ -55,14 +55,16 @@ actor InMemoryReminderStore: ReminderStore {
         }
     }
 
-    func reminder(id: String) async throws -> ReminderRecord? { items[id] }
+    public func reminder(id: String) async throws -> ReminderRecord? { items[id] }
 
-    func reminders(externalId: String) async throws -> [ReminderRecord] {
+    public func reminders(externalId: String) async throws -> [ReminderRecord] {
         items.values.filter { $0.externalId == externalId }
     }
 
-    func create(_ draft: ReminderDraft) async throws -> ReminderRecord {
-        let list = listRecords.first { $0.id == draft.listId }!
+    public func create(_ draft: ReminderDraft) async throws -> ReminderRecord {
+        guard let list = listRecords.first(where: { $0.id == draft.listId }) else {
+            throw ToolError(.notFound, "The list no longer exists.")
+        }
         let id = "R\(nextId)"
         nextId += 1
         let record = ReminderRecord(
@@ -73,7 +75,7 @@ actor InMemoryReminderStore: ReminderStore {
         return record
     }
 
-    func update(id: String, patch: ReminderPatch) async throws -> ReminderRecord {
+    public func update(id: String, patch: ReminderPatch) async throws -> ReminderRecord {
         guard var r = items[id] else { throw ToolError(.notFound, "gone") }
         if let title = patch.title { r.title = title }
         switch patch.notes {
@@ -100,7 +102,7 @@ actor InMemoryReminderStore: ReminderStore {
         return r
     }
 
-    func setCompleted(id: String, completed: Bool) async throws -> ReminderRecord {
+    public func setCompleted(id: String, completed: Bool) async throws -> ReminderRecord {
         guard var r = items[id] else { throw ToolError(.notFound, "gone") }
         r.completed = completed
         r.completionDate = completed ? Date(timeIntervalSince1970: 1_800_000_100) : nil
@@ -108,7 +110,25 @@ actor InMemoryReminderStore: ReminderStore {
         return r
     }
 
-    func delete(id: String) async throws {
+    public func delete(id: String) async throws {
         items[id] = nil
+    }
+
+    /// A store with a few sample reminders for `--demo`.
+    public static func demo() async -> InMemoryReminderStore {
+        let store = InMemoryReminderStore()
+        let codec = DateCodec()
+        let today = codec.components(of: Date())
+        await store.seed(ReminderRecord(
+            id: "demo-1", externalId: "demo-ext-1", listId: "L-thesis", listTitle: "Masterarbeit",
+            title: "Outline chapter 3", notes: "Sample data from --demo",
+            due: .date(year: today.year ?? 2027, month: today.month ?? 1, day: today.day ?? 1), priority: 1))
+        await store.seed(ReminderRecord(
+            id: "demo-2", externalId: "demo-ext-2", listId: "L-thesis", listTitle: "Masterarbeit",
+            title: "Email supervisor", due: .dateTime(Date().addingTimeInterval(7200)), priority: 5))
+        await store.seed(ReminderRecord(
+            id: "demo-3", externalId: "demo-ext-3", listId: "L-private", listTitle: "Private",
+            title: "Buy milk", completed: true, completionDate: Date().addingTimeInterval(-3600)))
+        return store
     }
 }
