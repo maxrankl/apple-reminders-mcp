@@ -39,7 +39,7 @@ jobs:
             | timeout 20 .build/debug/reminders-mcp --demo > out.jsonl || true
           cat out.jsonl
           grep -q '"delete_reminder"' out.jsonl
-          grep -q 'Masterarbeit' out.jsonl
+          grep -q 'L-work' out.jsonl
 
   macos:
     name: Build, test and bundle the app (macOS)
@@ -78,6 +78,40 @@ jobs:
     permissions:
       contents: write  # create the release and upload the zip
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the app version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          grep -q "static let version = \"$version\"" Sources/RemindersCore/AppIdentity.swift \
+            || { echo "::error::AppIdentity.version does not match $TAG"; exit 1; }
+          grep -A1 CFBundleShortVersionString Support/Info.plist | grep -q "<string>$version</string>" \
+            || { echo "::error::Info.plist CFBundleShortVersionString does not match $TAG"; exit 1; }
+      - name: Write release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<'NOTES'
+
+          ### Install
+
+          1. Download **Reminders-MCP.zip**, unzip it and move **Reminders MCP.app** to Applications.
+          2. The app is not notarized: on first launch, open **System Settings › Privacy & Security** and click **Open Anyway**.
+          3. Follow the [setup steps](https://github.com/maxrankl/apple-reminders-mcp#install) and [connect your AI app](https://github.com/maxrankl/apple-reminders-mcp/blob/main/docs/CLIENTS.md).
+
+          Verify the download with `shasum -a 256 -c Reminders-MCP.zip.sha256`.
+          NOTES
+          cat notes.md
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: Reminders-MCP
@@ -88,5 +122,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           sha256sum -c Reminders-MCP.zip.sha256
-          gh release create "$TAG" Reminders-MCP.zip Reminders-MCP.zip.sha256 --title "$TAG" --generate-notes \
-            || gh release upload "$TAG" Reminders-MCP.zip Reminders-MCP.zip.sha256 --clobber
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" Reminders-MCP.zip Reminders-MCP.zip.sha256 --clobber
+          else
+            prerelease=""
+            case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+            gh release create "$TAG" Reminders-MCP.zip Reminders-MCP.zip.sha256 \
+              --title "Reminders MCP ${TAG#v}" --notes-file notes.md --verify-tag $prerelease
+          fi

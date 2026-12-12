@@ -1,53 +1,103 @@
 # Reminders MCP
 
-A local [Model Context Protocol](https://modelcontextprotocol.io) server for **Apple Reminders on macOS**, with a small settings app. It lets an MCP client such as Claude read and edit the reminder lists you choose, and nothing else.
+**Let AI assistants read and manage your Apple Reminders, on your Mac, with your rules.**
 
-- **Local only.** It makes no network connections, opens no ports, sends no telemetry and uses no cloud service. MCP clients talk to it over stdin/stdout. Inside the Mac, the bridge reaches the background service through launchd/XPC (local IPC).
-- **Public APIs only.** EventKit for reminders, ServiceManagement for the background service, SwiftUI for the window. No AppleScript, no `osascript`, no private frameworks, and it never reads the Reminders database files.
-- **You choose the lists.** No list is visible until you select one in the app.
+Reminders MCP is a local [Model Context Protocol](https://modelcontextprotocol.io) server for Apple Reminders on macOS, with a small settings app. It works with Claude Desktop, Claude Code, ChatGPT desktop / Codex, Cursor, Grok Build, VS Code (GitHub Copilot), LM Studio, Gemini CLI, Ollama (through MCPHost) and any other MCP client that can start a local server.
 
-> **What "local" does and doesn't cover:** whatever a tool returns (for example a reminder's title and notes) goes to the MCP client, and Claude sends it to its model in the cloud to answer you. The list selection is how you control what can ever be shared. Reminders' own iCloud sync is unaffected.
+<!-- Screenshot placeholder: add docs/images/settings.png (the settings window) and uncomment.
+<p align="center"><img src="docs/images/settings.png" width="620" alt="The Reminders MCP settings window"></p>
+-->
 
-## How it works
+- **You choose the lists.** Nothing is visible until you tick a list in the app. You can also make it read-only, and deleting is off unless you turn it on.
+- **Local only.** No network connections, no open ports, no telemetry, no cloud service of its own. Clients talk to it over stdin/stdout.
+- **Works with any client.** macOS asks *once* for Reminders access for this app, whichever MCP client you use.
+- **Public Apple APIs only.** EventKit, ServiceManagement and SwiftUI. No AppleScript, no private frameworks, and it never reads the Reminders database files.
+- **Free and open source**, a single universal app for Apple silicon and Intel Macs running macOS 13 or later.
 
+> **What "local" does and doesn't cover:** whatever a tool returns (for example a reminder's title and notes) goes to your MCP client, and most clients send it to their AI model in the cloud to answer you. The list selection is how you control what can ever be shared. Reminders' own iCloud sync is unaffected. See [SECURITY.md](SECURITY.md) for the full picture, including prompt injection through shared lists.
+
+## Contents
+
+- [Install](#install)
+- [Connect your AI app](#connect-your-ai-app)
+- [What it can do](#what-it-can-do)
+- [Settings](#settings)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+- [Building from source](#building-from-source)
+- [Contributing, security and license](#contributing-security-and-license)
+
+## Install
+
+1. Download **Reminders-MCP.zip** from the [latest release](../../releases/latest) and unzip it.
+2. Move **Reminders MCP.app** to your **Applications** folder and open it.
+3. The app is open source but not notarized by Apple (that needs a paid developer account), so macOS blocks the first launch. Open **System Settings › Privacy & Security**, scroll down to the message about *Reminders MCP* and click **Open Anyway**. You only need to do this once per version.
+4. In the app:
+   1. **Reminders access › Grant access…** and allow full access.
+   2. **Lists MCP clients may access:** tick the lists your assistant may use.
+   3. Optional: turn on **Read-only**, or **Allow deleting reminders**.
+   4. **Background service › Allow MCP clients to connect.** macOS may ask you to approve it under **System Settings › General › Login Items & Extensions**. Then click **Test connection**.
+   5. **Connect an MCP client:** pick your app and click **Add to …** (or copy the Terminal command it shows). See below.
+5. Restart your AI app.
+
+To check the download, compare it with the `Reminders-MCP.zip.sha256` file attached to the release: `shasum -a 256 -c Reminders-MCP.zip.sha256`.
+
+## Connect your AI app
+
+The settings app can set up these clients for you. For clients with a config file it adds only its own entry and saves a backup copy of the file first. For the others it gives you a ready-to-paste command.
+
+| Client | How the app sets it up |
+|--------|------------------------|
+| Claude Desktop | Writes `claude_desktop_config.json`. Quit Claude with ⌘Q and reopen it |
+| Claude Code | Copy the `claude mcp add` command and run it once in Terminal |
+| ChatGPT desktop / Codex | Writes `~/.codex/config.toml` (shared by the ChatGPT desktop app, Codex CLI and IDE extension) |
+| Cursor / Grok Build editor | Writes `~/.cursor/mcp.json` (the Grok Build CLI reads it too) |
+| Grok Build CLI | Writes `~/.grok/config.toml`, or copy the `grok mcp add` command |
+| VS Code (GitHub Copilot) | Writes your user `mcp.json`, or copy the `code --add-mcp` command |
+| LM Studio | Writes `~/.lmstudio/mcp.json` |
+| Gemini CLI | Writes `~/.gemini/settings.json` |
+| Ollama | Ollama has no MCP client of its own; the app writes `~/.mcphost.json` for [MCPHost](https://github.com/mark3labs/mcphost) |
+| Anything else | Command `/Applications/Reminders MCP.app/Contents/MacOS/reminders-mcp`, argument `--stdio` |
+
+Step-by-step instructions and the exact snippets for every client are in **[docs/CLIENTS.md](docs/CLIENTS.md)**. You can also print them from Terminal:
+
+```sh
+"/Applications/Reminders MCP.app/Contents/MacOS/reminders-mcp" --client-config            # list clients
+"/Applications/Reminders MCP.app/Contents/MacOS/reminders-mcp" --client-config cursor     # one client
 ```
-Claude Desktop ──stdin/stdout──▶ reminders-mcp --stdio            (bridge, started by Claude)
-                                     │  local XPC (launchd Mach service, no sockets)
-                                     ▼
-                                 reminders-mcp --agent            (background service, started on demand)
-                                     │  EventKit
-                                     ▼
-                                 Reminders (only the lists you selected)
+
+For example, Claude Desktop's entry looks like this:
+
+```json
+{
+  "mcpServers": {
+    "apple-reminders": {
+      "command": "/Applications/Reminders MCP.app/Contents/MacOS/reminders-mcp",
+      "args": ["--stdio"]
+    }
+  }
+}
 ```
 
-All three roles are the same signed executable inside **Reminders MCP.app**:
+Then just ask, for example: *"What's due this week in my Work list?"*, *"Remind me to call the dentist tomorrow at 9"*, or *"Mark 'Buy milk' as done."*
 
-| Role | Started by | Purpose |
-|------|-----------|---------|
-| Settings window | You (double-click the app) | Grant access, choose lists, set read-only/delete, connect Claude, run the self-test |
-| `--stdio` bridge | The MCP client (e.g. Claude) | Speaks MCP. Touches no reminders itself, only forwards calls |
-| `--agent` service | launchd, when the bridge connects | Owns the Reminders permission and enforces your settings. Exits after 2 idle minutes |
+## What it can do
 
-**Why a background service?** macOS grants Reminders access to the *responsible process*. A server that Claude Desktop starts directly counts as Claude, and Claude Desktop is reported to have no Reminders usage description, so macOS denies access silently ([anthropics/claude-code#63032](https://github.com/anthropics/claude-code/issues/63032), [#83428](https://github.com/anthropics/claude-code/issues/83428)). The background service is started by launchd from this app's bundle, so macOS asks about **Reminders MCP** and the permission belongs to this app, whoever the MCP client is.
+| Tool | What it does | Changes data? |
+|------|--------------|---------------|
+| `list_lists` | Lists the lists you allowed, with open/completed counts | No |
+| `list_reminders` | Lists reminders, filtered by list, status (`open`/`completed`/`all`), due range and text search | No |
+| `get_reminder` | Returns one reminder with all fields | No |
+| `create_reminder` | Creates a reminder with title, notes, due date or time, priority and URL | Yes |
+| `update_reminder` | Changes any of those fields, clears them with `null`, or moves the reminder to another list | Yes |
+| `set_completed` | Marks a reminder as done or open again | Yes |
+| `delete_reminder` | Deletes a reminder; off by default, and needs the exact title as confirmation | Yes, permanently |
 
-## Install (no Terminal needed)
+Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`), which clients can use to decide when to ask you for approval. Inputs are checked against strict JSON Schemas, results come back as JSON text and as `structuredContent`, and errors come back as `isError: true` with `{"error": {"code": …, "message": …}}`. The full reference, including the reminder fields, date rules and error codes, is in [docs/TOOLS.md](docs/TOOLS.md).
 
-Requires macOS 13 or later. It's developed for macOS 27, and CI builds on macOS 15.
+**Not available through Apple's public API:** list sections and groups, tags, subtasks and flags. Alarms and recurrence exist in EventKit but this server doesn't set them yet (it reports `has_alarms` and a `recurrence` summary). Use **Check EventKit features** in the app to see what your Mac supports.
 
-1. Download `Reminders-MCP.zip` from the latest GitHub **Release** (or, for an untagged build, from the **Actions** run's artifacts) and unzip it.
-2. Move **Reminders MCP.app** to **Applications**, then open it.
-   The app is not notarized, so macOS blocks the first launch. Open **System Settings > Privacy & Security**, scroll to the message about Reminders MCP and click **Open Anyway**.
-3. In the app:
-   1. **Reminders access → Grant access…** and allow full access.
-   2. **Lists MCP clients may access**: tick the lists Claude may use (for example *Masterarbeit*).
-   3. Optional: **Read-only**, or **Allow deleting reminders**.
-   4. **Background service → Allow MCP clients to connect.** macOS may ask you to allow it in **System Settings > General > Login Items & Extensions**. Then click **Test connection**.
-   5. **Claude Desktop → Add to Claude Desktop.** This adds the server to `claude_desktop_config.json` (after making a backup copy next to it).
-4. Quit Claude completely (⌘Q) and reopen it.
-
-Changes to lists, read-only and delete take effect on the next tool call. You don't need to restart Claude for them.
-
-## Configuration
+## Settings
 
 ### In the app (recommended)
 
@@ -56,149 +106,120 @@ Changes to lists, read-only and delete take effect on the next tool call. You do
 | Only allow the selected lists | **on, nothing selected** | Lists that aren't selected are invisible to every tool |
 | Read-only | off | All write tools return a `read_only` error |
 | Allow deleting reminders | off | `delete_reminder` returns `delete_disabled` unless on |
-| Allow MCP clients to connect | off | Registers/unregisters the on-demand background service |
+| Allow MCP clients to connect | off | Registers the on-demand background service |
 
-### Environment variables (optional, in the MCP client's config)
+Changes take effect on the next tool call. You don't need to restart your AI app.
 
-These can only **narrow** what the app allows:
+### Environment variables (optional, in the client's config)
+
+These can only **narrow** what the app allows, never widen it:
 
 | Variable | Effect |
 |----------|--------|
-| `REMINDERS_MCP_LISTS=Masterarbeit,Uni` | Only lists with these exact titles (comma-separated). If set but empty, **no** list is accessible |
+| `REMINDERS_MCP_LISTS=Work,Errands` | Only lists with these exact titles (comma-separated). If set but empty, **no** list is accessible |
 | `REMINDERS_MCP_READONLY=1` | Read-only, whatever the app says. Unrecognised values count as `1` |
 | `REMINDERS_MCP_ALLOW_DELETE=0` | Forces delete off even if the app enables it. (`=1` only matters in direct mode without the app; it never overrides the app's setting) |
-| `REMINDERS_MCP_DIRECT=1` | Skip the background service and use EventKit inside the `--stdio` process (see *Permissions*) |
+| `REMINDERS_MCP_DIRECT=1` | Skip the background service and use EventKit inside the `--stdio` process (see [How it works](#how-it-works)) |
 
-**Combination rule:** a list must pass both the app's selection and `REMINDERS_MCP_LISTS`. Read-only applies if either source sets it. Delete must be enabled in the app and not disabled with `=0`, and is always off in read-only mode. The environment can never grant more than the app allows.
-
-### Claude Desktop `claude_desktop_config.json`
-
-The app writes this for you. To add it by hand, open Claude › Settings › Developer › Edit Config:
+This is handy to give different clients different rights, for example a read-only setup for one app:
 
 ```json
-{
-  "mcpServers": {
-    "apple-reminders": {
-      "command": "/Applications/Reminders MCP.app/Contents/MacOS/reminders-mcp",
-      "args": ["--stdio"],
-      "env": {
-        "REMINDERS_MCP_LISTS": "Masterarbeit"
-      }
-    }
-  }
+"apple-reminders": {
+  "command": "/Applications/Reminders MCP.app/Contents/MacOS/reminders-mcp",
+  "args": ["--stdio"],
+  "env": { "REMINDERS_MCP_READONLY": "1", "REMINDERS_MCP_LISTS": "Work" }
 }
 ```
 
-The `env` block is optional. Here it additionally limits the server to the list *Masterarbeit*, on top of the app's selection.
+## How it works
 
-## Tools
+```
+MCP client ──stdin/stdout──▶ reminders-mcp --stdio            (bridge, started by the client)
+                                 │  local XPC (launchd Mach service, no sockets)
+                                 ▼
+                             reminders-mcp --agent            (background service, started on demand)
+                                 │  EventKit
+                                 ▼
+                             Reminders (only the lists you selected)
+```
 
-Every tool takes a JSON object that is validated against a strict JSON Schema (`additionalProperties: false`, typed, with ranges). Each one returns JSON as text content and as `structuredContent`. Errors come back as `isError: true` with `{"error": {"code": …, "message": …}}`.
+All three roles are the same signed executable inside **Reminders MCP.app**:
 
-| Tool | Input | Output |
-|------|-------|--------|
-| `list_lists` | – | `{lists: [{id, title, source: {title, type}, allows_modifications, open_count, completed_count}], allowlist_active}` |
-| `list_reminders` | `list?` (title or id), `status?` `open`\|`completed`\|`all` (default `open`), `due_before?`, `due_after?`, `search?`, `limit?` (1–1000, default 200) | `{count, truncated, reminders: [Reminder]}` |
-| `get_reminder` | `id` | `{reminder: Reminder}` |
-| `create_reminder` | `list`, `title`, `notes?`, `due?`, `priority?` (0–9), `url?` | `{reminder: Reminder}` (re-read after saving) |
-| `update_reminder` | `id`, `title?`, `notes?` (null clears), `due?` (null clears), `priority?`, `url?` (null clears), `list?` (moves it) | `{reminder: Reminder}` |
-| `set_completed` | `id`, `completed` (bool) | `{reminder: Reminder}` |
-| `delete_reminder` | `id`, `confirm_title` (must equal the title exactly) | `{deleted: true, id, title}` |
+| Role | Started by | Purpose |
+|------|-----------|---------|
+| Settings window | You | Grant access, choose lists and permissions, connect clients, run the self-test |
+| `--stdio` bridge | The MCP client | Speaks MCP. Touches no reminders itself, only forwards calls |
+| `--agent` service | launchd, when the bridge connects | Owns the Reminders permission and enforces your settings. Exits after 2 idle minutes |
 
-**Reminder:** `id`, `external_id`, `list {id, title}`, `title`, `notes`, `due`, `due_type` (`"date"` \| `"date_time"` \| null), `priority`, `priority_label` (`none`/`high`/`medium`/`low`), `completed`, `completion_date`, `url`, `creation_date`, `modification_date`, `has_alarms`, `recurrence` (summary such as `"every 2 weeks on Mon, Wed"`). Every key is always present, with `null` where there's no value.
+**Why a background service?** macOS grants Reminders access to the *responsible process*. A server that an AI app starts directly counts as that app, and AI apps usually have no Reminders usage description, so macOS denies access without even asking ([anthropics/claude-code#63032](https://github.com/anthropics/claude-code/issues/63032)). The background service is started by launchd from this app's bundle, so macOS asks about **Reminders MCP** and the permission belongs to this app, whichever client you use.
 
-**Dates.** Input is ISO 8601:
-- `2026-12-24` sets a due date without a time. It's stored as date-only `dueDateComponents` (no hour or minute), so Reminders shows it as a day.
-- `2026-12-24T18:30`, `…T18:30:00+01:00` or `…Z` sets a due date with a time. Without an offset, the time is taken in the Mac's time zone.
+| How the server runs | macOS asks for Reminders access for |
+|---------------------|-------------------------------------|
+| **Default:** client → bridge → background service | **Reminders MCP**, once, in the app |
+| `REMINDERS_MCP_DIRECT=1`, started by an AI app | That AI app (usually denied silently) |
+| `REMINDERS_MCP_DIRECT=1`, started from Terminal | The terminal app |
 
-Output uses the Mac's time zone with an explicit offset (`2026-12-24T18:30:00+01:00`, never `Z`). Date-only values are output as `YYYY-MM-DD`. For filtering, `due_after` is inclusive and `due_before` is exclusive. A date-only value counts as 00:00 local time, and reminders without a due date are excluded when a due filter is set.
+**Dates.** Inputs are ISO 8601: `2026-12-24` is a day without a time, `2026-12-24T18:30` is a time in the Mac's time zone, and an explicit offset (`+01:00`, `Z`) is honoured. Outputs always carry the Mac's offset. Priorities follow EventKit: 0 none, 1 high, 5 medium, 9 low.
 
-**Priorities** follow EventKit's scale: 0 none, 1 high, 5 medium, 9 low (1–4 count as high, 6–9 as low).
-
-### IDs and iCloud sync
-
-- `id` is `calendarItemIdentifier`, a local id on this Mac. Apple: *"A full sync with the calendar will lose this identifier."* After an iCloud reset or a full re-sync, old ids return `not_found`. Call `list_reminders` again to get the current ones.
-- `external_id` is `calendarItemExternalIdentifier`, the server's id, which is shared across devices. Apple notes that duplicates are possible (for example an item imported into several lists), and that for Exchange accounts it differs between devices for reminders. Every tool accepts it as a fallback for `id`. If it matches more than one reminder, the tool asks for `id`.
-- Lists are identified by `calendarIdentifier`, which can also change after a full sync. If that happens, re-select the list in the app.
-
-## Permissions: who macOS asks
-
-| How the server runs | macOS attributes Reminders access to | Notes |
-|---------------------|--------------------------------------|-------|
-| **Default:** bridge started by Claude Desktop → background service | **Reminders MCP** (the background service runs from the app bundle under launchd) | Granted once in the app. Works for any MCP client |
-| `--stdio` with `REMINDERS_MCP_DIRECT=1`, started by **Claude Desktop** | **Claude** | Reported to be denied without a prompt (see links above) |
-| Any mode started from **Terminal**/iTerm (incl. Claude Code in a terminal) | **the terminal app** | `--authorize` from Terminal grants the *terminal*, not Claude |
-
-The binary also embeds `Support/Info.plist` in its `__TEXT,__info_plist` section, using `-sectcreate` via `linkerSettings` in `Package.swift`. That way a standalone copy has the usage descriptions too.
-
-**Ad-hoc signing:** release builds are ad-hoc signed unless you build with your own Developer ID. macOS ties the Reminders permission and the background-service approval to the exact build, so after an update it may ask you again. Re-grant access in the app.
-
-## Feature gaps (public EventKit API)
-
-| Feature | Supported? |
-|---------|-----------|
-| List sections / groups | ✗ No public API |
-| Tags | ✗ No public API |
-| Subtasks | ✗ No public API |
-| Flagged | ✗ No public API |
-| Time and relative alarms | ✓ `EKAlarm(absoluteDate:)`, `EKAlarm(relativeOffset:)` (only reported as `has_alarms`) |
-| Location alarms | ✓ `EKAlarm.structuredLocation` + `proximity` (only reported as `has_alarms`) |
-| "Early reminder" | No dedicated API; closest is a relative alarm |
-
-These were verified in Apple's EventKit documentation (see [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md)). To test them on your Mac, use **Check EventKit features** in the app. Unsupported features are not emulated through private APIs or the database.
+**IDs and iCloud.** Reminder `id`s are local to the Mac and can change after a full iCloud re-sync; if an id stops working, list the reminders again. Every tool also accepts the cross-device `external_id`. Details in [docs/TOOLS.md](docs/TOOLS.md).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
-| `access_denied` | Open the app and grant access, or allow **Reminders MCP** in **System Settings > Privacy & Security > Reminders**. If you use `REMINDERS_MCP_DIRECT=1`, the app that launches the server needs the permission instead (see the table above) |
-| "background service could not be reached" | The error names the cause and the service state. In the app: turn on **Allow MCP clients to connect**, approve **Reminders MCP** in **System Settings > General > Login Items & Extensions**, click **Re-register background service** (this fixes a registration that points to an older copy or location of the app), then **Test connection**. If it still fails, click **Collect diagnostics** › **Copy output** and include the text in a bug report |
-| Claude doesn't show the tools | Check that the app says *Configured* under Claude Desktop, then quit Claude with ⌘Q and reopen it. Claude's MCP log is in `~/Library/Logs/Claude/` |
+| `access_denied` | Open the app and grant access, or allow **Reminders MCP** in **System Settings › Privacy & Security › Reminders** |
+| "background service could not be reached" | In the app: turn on **Allow MCP clients to connect**, approve **Reminders MCP** in **System Settings › General › Login Items & Extensions**, click **Re-register background service**, then **Test connection**. Still failing? **Collect diagnostics › Copy output** and attach it to a [bug report](../../issues/new/choose) |
+| The client doesn't show the tools | Check that the app shows *Configured* for your client, then fully restart the client. Claude Desktop's log is in `~/Library/Logs/Claude/`, Grok Build's in `~/.grok/logs/mcp/` |
+| "Add to …" says the file isn't plain JSON | Your config file contains comments. Use **Copy configuration** and paste the entry by hand |
 | A list is missing | It isn't selected in the app, or it's excluded by `REMINDERS_MCP_LISTS` |
 | `not_found` for an id that worked before | The local id changed after a full sync. List the reminders again |
-| Everything stopped working after an update | Re-grant Reminders access and re-approve the background service (see *Ad-hoc signing*) |
-| Where are the logs? | `~/Library/Logs/Reminders MCP/reminders-mcp.log` (app, bridge and background service; never reminder contents beyond error messages). **Collect diagnostics** shows the last lines |
-| You want to start over | Remove **Reminders MCP** in Privacy & Security > Reminders and in Login Items, then open the app again |
+| Everything stopped working after an update | Ad-hoc signed builds count as a new app after an update: re-grant Reminders access, re-approve the background service, and restart your AI app |
+| Where are the logs? | `~/Library/Logs/Reminders MCP/reminders-mcp.log` (never contains reminder notes). **Collect diagnostics** shows the last lines |
+| Start over | Remove **Reminders MCP** in Privacy & Security › Reminders and in Login Items, then open the app again |
 
-## Manual verification checklist
+### Uninstall
 
-1. The app shows **Full access granted** and your selected lists.
-2. **Test connection** reports the background service's version.
-3. **Run self-test** passes. It creates the temporary list `MCP-Test`, runs create → update → search → complete → reopen → delete plus the safety checks, and removes the list again. Your other lists are never touched, because the test runs with an allowlist containing only `MCP-Test`.
-4. Connect with the [MCP Inspector](https://github.com/modelcontextprotocol/inspector). Command: `/Applications/Reminders MCP.app/Contents/MacOS/reminders-mcp`, arguments: `--stdio`. Call every tool once:
-   `list_lists` → `list_reminders` → `create_reminder` (in an allowed list) → `get_reminder` → `update_reminder` (with `"due": null`) → `set_completed` → `delete_reminder` (with delete enabled in the app).
-5. Check the safety settings: with **Read-only** on, `create_reminder` fails with `read_only`. A list you haven't selected doesn't appear in `list_lists`.
-6. Create or complete a reminder through Claude and confirm that the change appears on your iPhone via iCloud.
-7. Edit a reminder on your iPhone and confirm that `list_reminders` shows the change. Every call refreshes sources.
+In the app, use **Remove from …** for each client and turn off **Allow MCP clients to connect**. Then quit it and move **Reminders MCP.app** to the Trash. Optionally remove `~/Library/Logs/Reminders MCP` and the settings with `defaults delete io.github.maxrankl.reminders-mcp`.
 
 ## Building from source
 
-Developers can build from source. This needs Xcode 16 or later, or its command line tools.
+You need Xcode 16 or later (or its command line tools).
 
 ```sh
 swift build                 # debug build
 swift test                  # unit tests (also run on Linux)
 scripts/build-app.sh        # build/Reminders MCP.app + build/Reminders-MCP.zip (universal, ad-hoc signed)
-SIGN_IDENTITY="Developer ID Application: …" scripts/build-app.sh   # signed for distribution
+SIGN_IDENTITY="Developer ID Application: …" scripts/build-app.sh   # signed with your own certificate
 ```
 
-To use it only from the command line, without the app, build with `swift build -c release`, copy `.build/release/reminders-mcp` to `~/.local/bin/reminders-mcp`, and run it with `REMINDERS_MCP_DIRECT=1`. In that mode the terminal (or whatever launches it) needs Reminders access, which you can trigger once with `reminders-mcp --authorize`. Other CLI modes: `--self-test`, `--feature-probe`, and `--demo`, which serves MCP with built-in sample data and never touches Reminders.
+Other modes of the executable: `--self-test` (create → update → complete → delete in a temporary list), `--feature-probe`, `--authorize`, `--client-config`, and `--demo`, which serves MCP with built-in sample data and never touches Reminders. The demo also runs on Linux, which is handy for trying the protocol with the [MCP Inspector](https://github.com/modelcontextprotocol/inspector):
 
-### Project layout
+```sh
+npx @modelcontextprotocol/inspector .build/debug/reminders-mcp --demo
+```
 
 | Module | Platform | Contents |
 |--------|----------|----------|
-| `RemindersCore` | macOS + Linux | Configuration, safety policy, ISO 8601 dates, JSON shapes, tool schemas, tool service, self-test, Claude config editing |
-| `RemindersEventKit` | macOS | The only EventKit code: `EventKitReminderStore`, test-list management, feature probe |
-| `RemindersMCP` | macOS + Linux | MCP layer: official [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) 0.12.1 over stdio |
-| `RemindersAgent` | macOS | XPC interface, background-service listener, bridge client |
+| `RemindersCore` | macOS + Linux | Configuration, safety policy, dates, JSON shapes, tool schemas, tool service, self-test, client config editing |
+| `RemindersEventKit` | macOS | The only EventKit code |
+| `RemindersMCP` | macOS + Linux | MCP layer on the official [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) over stdio |
+| `RemindersAgent` | macOS | XPC interface, background service, bridge client |
 | `RemindersApp` | macOS | SwiftUI settings window |
 | `reminders-mcp` | – | The single executable that selects the role |
 
-Tests (`Tests/RemindersCoreTests`, swift-testing) cover date parsing, the allowlist, read-only and delete enforcement, JSON shapes and schemas, Claude config editing, and the full self-test against an in-memory store. CI runs them on Linux and macOS, smoke-tests the MCP protocol over stdio, and builds the app bundle.
+Design decisions and how they were verified are in [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
 
-## Compatibility
+### Compatibility
 
-- **macOS:** 13 or later. Reminders access uses `requestFullAccessToReminders` on macOS 14+ and falls back to `requestAccess(to: .reminder)` on 13.
-- **MCP:** the server implements protocol revisions 2024-11-05 through 2025-11-25, using the `initialize` handshake. Under the 2026-07-28 spec, clients that support both versions fall back to the handshake for such servers. Once SDK 1.0 is final, upgrading it will also serve modern clients that never send `initialize`.
-- **Tools:** the tool names and JSON shapes above are the public interface. Future versions should only add fields.
+- **macOS 13 or later**, Apple silicon and Intel. Uses `requestFullAccessToReminders` on macOS 14+ and falls back to `requestAccess(to: .reminder)` on 13.
+- **MCP protocol revisions 2024-11-05 through 2025-11-25** (official Swift SDK 0.12.1). Clients on the 2026-07-28 spec that also support older servers fall back to the `initialize` handshake automatically.
+- The tool names and JSON shapes are the public interface; future versions only add fields.
+
+## Contributing, security and license
+
+- Bug reports, client requests and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- Please report security problems privately as described in [SECURITY.md](SECURITY.md).
+- Release history: [CHANGELOG.md](CHANGELOG.md).
+- **License:** not chosen yet. <!-- TODO(maintainer): add a LICENSE file and name it here before the first public release. --> Until a license is added, the default copyright rules apply.
+
+Reminders MCP is an independent project and is not affiliated with or endorsed by Apple, Anthropic, OpenAI, xAI, Microsoft, Google or any other company named here. Apple Reminders is a trademark of Apple Inc.

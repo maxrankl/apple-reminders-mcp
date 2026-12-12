@@ -28,3 +28,18 @@ Checked on 2026-12-12 against current online documentation. Re-check these when 
 | "Early reminder" | No dedicated API | Closest public equivalent: a relative alarm. |
 
 The **Check EventKit features** button in the app (or `reminders-mcp --feature-probe`) saves a probe reminder with a time alarm, a relative alarm and a location alarm into the throwaway list `MCP-Test`, reads it back, reports what survived, and removes it again. Nothing unsupported is emulated through private APIs or the database.
+
+## MCP client configuration (checked 2026-12-12)
+
+| Client | Where the server is configured | Source |
+|--------|--------------------------------|--------|
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json`, `mcpServers` | modelcontextprotocol.io, *Connect to local MCP servers* |
+| Claude Code | `claude mcp add --scope user <name> -- <command> [args…]` | code.claude.com/docs/en/mcp |
+| ChatGPT desktop / Codex | `~/.codex/config.toml`, `[mcp_servers.<name>]`; "The ChatGPT desktop app, Codex CLI, and IDE extension share this configuration." Local stdio plugins for the ChatGPT app itself are limited to approved partners | developers.openai.com/codex/mcp, developers.openai.com/plugins/deploy/desktop-only |
+| Cursor / Grok Build editor | `~/.cursor/mcp.json`, `mcpServers` with `"type": "stdio"`. cursor.com docs now redirect to docs.grok.com and describe the editor as Grok Build | docs.grok.com/build/agents-window/mcp |
+| Grok Build CLI | `~/.grok/config.toml`, `[mcp_servers.<name>]`; also reads `~/.claude.json`, `~/.cursor/mcp.json` and `.mcp.json` | docs.x.ai/build/features/mcp-servers |
+| VS Code | User-profile `mcp.json`, top-level `servers`, `"type": "stdio"`; `code --add-mcp '<json>'` | code.visualstudio.com/docs/agents/reference/mcp-configuration |
+| LM Studio | `~/.lmstudio/mcp.json`, `mcpServers` (Cursor notation) | lmstudio.ai/docs/app/mcp |
+| Gemini CLI | `~/.gemini/settings.json`, `mcpServers` | google-gemini/gemini-cli docs/tools/mcp-server.md |
+| Ollama | No built-in MCP client. MCPHost reads `~/.mcphost.json` with `"type": "local"` and `command` as an array; run with `mcphost --model ollama:<model>` | github.com/mark3labs/mcphost, clickhouse.com MCP + Ollama guide |
+| Windsurf | Now Devin Local (`~/.config/devin/mcp_config.json`); not automated, use the generic setup | docs.devin.ai |

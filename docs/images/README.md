@@ -1,0 +1,1 @@
+Screenshots for the README go here, for example `settings.png` (the settings window, about 1240 px wide for Retina). The README references `docs/images/settings.png` in a commented-out block; uncomment it once the file exists.

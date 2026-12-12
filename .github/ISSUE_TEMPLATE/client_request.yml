@@ -1,0 +1,30 @@
+name: Support another MCP client
+description: Ask for one-click setup for an MCP client that isn't listed yet.
+labels: ["client support"]
+body:
+  - type: input
+    id: client
+    attributes:
+      label: Client name
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Link to the client's MCP documentation
+      description: Where it explains how to add a local (stdio) MCP server.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Config file location and format (if you know it)
+      render: text
+  - type: dropdown
+    id: tested
+    attributes:
+      label: Have you connected Reminders MCP to it by hand?
+      options:
+        - "Yes, it works with the generic command"
+        - "Yes, but it doesn't work"
+        - "No"
