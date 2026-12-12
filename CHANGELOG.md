@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Reminders with a due time now notify: `create_reminder` and `update_reminder` add an alarm at the due time, and `alert_minutes_before` sets an earlier one or (with `null`) none. Changing the due time moves the alarm.
+- Repeating reminders: `recurrence` on `create_reminder` and `update_reminder` (daily, weekly on given weekdays, monthly on given days, yearly; interval, end date or count). `null` stops the repeat.
+- `create_reminders` creates up to 50 reminders in one call, and `set_completed` accepts `ids` for up to 50 reminders. Both are all-or-nothing.
+- `list_lists` returns the Mac's current local time (`now`) and `time_zone`, so relative dates like "tomorrow" resolve correctly.
+- Reminder output gains `alarms`, `alert_minutes_before` and `recurrence_rule`.
+- The self-test checks alarms, recurrence and the batch tools, and reports what completing a repeating reminder does on this Mac.
+
+### Fixed
+
+- Reminders created with a due time could stay silent, because a due date alone doesn't make Reminders notify; that takes an alarm.
+
+### Added
+
 - App icon and logo (`docs/images/logo.svg`, rendered by `scripts/render-icons.py`).
 
 ### Changed

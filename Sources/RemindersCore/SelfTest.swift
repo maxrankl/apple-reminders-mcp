@@ -37,6 +37,7 @@ public enum SelfTest {
         let marker = "MCP self-test \(UUID().uuidString.prefix(8))"
         let sandbox = ServerConfig(allowedListTitles: [listName], allowDelete: true)
         var createdId: String?
+        var batchIds: [String: String] = [:]  // id → title, for cleanup
 
         func call(_ name: String, _ args: [String: JSONValue], config: ServerConfig = sandbox)
             async -> (ToolResult, [String: JSONValue])
@@ -113,6 +114,14 @@ public enum SelfTest {
             try expect(!updated.isError && r2["title"] == .string(newTitle), "update_reminder title", updated.text)
             try expect(r2["due_type"] == .string("date_time"), "due date with time saved", updated.text)
             try expect(r2["notes"] == .null, "notes cleared with null", updated.text)
+            try expect(
+                r2["alert_minutes_before"] == .number(0), "a due time gets a notification at that time",
+                updated.text)
+            let (alerted, alertedObj) = await call(
+                "update_reminder", ["id": .string(id), "alert_minutes_before": .number(30)])
+            try expect(
+                !alerted.isError && reminder(alertedObj)["alert_minutes_before"] == .number(30),
+                "alert 30 minutes before the due time", alerted.text)
 
             // 5. Search.
             let (found, foundObj) = await call(
@@ -137,6 +146,61 @@ public enum SelfTest {
             try expect(
                 !reopened.isError && reminder(reopenedObj)["completed"] == .bool(false), "set_completed false",
                 reopened.text)
+
+            // 7b. Repeat weekly, then see what completing does to a repeating reminder.
+            let (repeating, repeatingObj) = await call(
+                "update_reminder",
+                [
+                    "id": .string(id),
+                    "recurrence": .object([
+                        "frequency": .string("weekly"), "days_of_week": .array([.string("mon"), .string("thu")]),
+                    ]),
+                ])
+            var rule: [String: JSONValue] = [:]
+            if case .object(let r)? = reminder(repeatingObj)["recurrence_rule"] { rule = r }
+            try expect(
+                !repeating.isError && rule["days_of_week"] == .array([.string("mon"), .string("thu")]),
+                "recurrence saved (weekly on Mon, Thu)", repeating.text)
+            let dueBefore = reminder(repeatingObj)["due"]
+            let (repeatDone, repeatDoneObj) = await call("set_completed", ["id": .string(id), "completed": .bool(true)])
+            let after = reminder(repeatDoneObj)
+            try expect(!repeatDone.isError, "set_completed on a repeating reminder", repeatDone.text)
+            if after["completed"] == .bool(false) && after["due"] != dueBefore {
+                log("INFO  completing a repeating reminder moved it to its next date (\(after["due"].map { "\($0)" } ?? "?"))")
+            } else {
+                log("INFO  completing a repeating reminder marked it completed; the series did not advance")
+            }
+            let (_, plainObj) = await call(
+                "update_reminder", ["id": .string(id), "recurrence": .null])
+            try expect(reminder(plainObj)["recurrence"] == .null, "recurrence removed with null")
+            _ = await call("set_completed", ["id": .string(id), "completed": .bool(false)])
+
+            // 7c. Batch: create two, complete both in one call.
+            let (batch, batchObj) = await call(
+                "create_reminders",
+                [
+                    "reminders": .array([
+                        .object(["list": .string(listName), "title": .string(marker + " batch A")]),
+                        .object(["list": .string(listName), "title": .string(marker + " batch B")]),
+                    ])
+                ])
+            if case .array(let items)? = batchObj["reminders"] {
+                for case .object(let item) in items {
+                    if case .string(let bid)? = item["id"], case .string(let btitle)? = item["title"] {
+                        batchIds[bid] = btitle
+                    }
+                }
+            }
+            try expect(!batch.isError && batchIds.count == 2, "create_reminders creates two", batch.text)
+            let (batchDone, batchDoneObj) = await call(
+                "set_completed", ["ids": .array(batchIds.keys.map { .string($0) }), "completed": .bool(true)])
+            try expect(
+                !batchDone.isError && batchDoneObj["count"] == .number(2), "set_completed with ids", batchDone.text)
+            for (bid, btitle) in batchIds {
+                let (gone, _) = await call("delete_reminder", ["id": .string(bid), "confirm_title": .string(btitle)])
+                try expect(!gone.isError, "delete batch reminder", gone.text)
+                batchIds[bid] = nil
+            }
 
             // 8. Safety: read-only blocks writes, delete needs the switch, title must match.
             var readOnly = sandbox
@@ -167,9 +231,9 @@ public enum SelfTest {
             log("All self-test steps passed.")
             return true
         } catch {
-            if let createdId {
-                _ = try? await service.store.delete(id: createdId)
-                log("Cleaned up the test reminder.")
+            for leftover in [createdId].compactMap({ $0 }) + Array(batchIds.keys) {
+                _ = try? await service.store.delete(id: leftover)
+                log("Cleaned up a test reminder.")
             }
             log("Self-test failed: \(error)")
             return false

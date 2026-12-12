@@ -61,7 +61,7 @@ Step-by-step instructions for each AI app are in **[docs/CLIENTS.md](docs/CLIENT
 
 ## What your assistant can do
 
-List your lists, find reminders (by list, status, due date or text), read one, create, edit or move it, mark it done or open again, and delete it (if you allowed that, with the exact title as confirmation). See [docs/TOOLS.md](docs/TOOLS.md) for the details.
+List your lists, find reminders (by list, status, due date or text), read one, create, edit or move it, mark it done or open again, and delete it (if you allowed that, with the exact title as confirmation). Reminders with a time notify you, optionally earlier, and can repeat (daily, on weekdays, monthly and so on). Several reminders can be created or completed in one step. See [docs/TOOLS.md](docs/TOOLS.md) for the details.
 
 Apple doesn't offer a public API for list sections, tags, subtasks or flags, so those aren't available.
 

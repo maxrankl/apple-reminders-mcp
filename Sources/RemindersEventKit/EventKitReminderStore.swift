@@ -140,6 +140,29 @@ public actor EventKitReminderStore: ReminderStore {
     // MARK: Writing (save(_:commit: true), then re-read from the store)
 
     public func create(_ draft: ReminderDraft) async throws -> ReminderRecord {
+        let reminder = try makeReminder(draft)
+        try save(reminder)
+        return try reread(reminder.calendarItemIdentifier)
+    }
+
+    public func create(_ drafts: [ReminderDraft]) async throws -> [ReminderRecord] {
+        var created: [EKReminder] = []
+        do {
+            for draft in drafts {
+                let reminder = try makeReminder(draft)
+                try store.save(reminder, commit: false)
+                created.append(reminder)
+            }
+            try store.commit()
+        } catch {
+            store.reset()  // drop everything that was not committed: all or nothing
+            if let error = error as? ToolError { throw error }
+            throw ToolError(.storeError, "Could not save the reminders; none was created: \(error.localizedDescription)")
+        }
+        return try created.map { try reread($0.calendarItemIdentifier) }
+    }
+
+    private func makeReminder(_ draft: ReminderDraft) throws -> EKReminder {
         guard let calendar = store.calendar(withIdentifier: draft.listId) else {
             throw ToolError(.notFound, "The list no longer exists.")
         }
@@ -150,8 +173,9 @@ public actor EventKitReminderStore: ReminderStore {
         reminder.priority = draft.priority ?? 0
         if let url = draft.url { reminder.url = URL(string: url) }
         if let due = draft.due { reminder.dueDateComponents = components(for: due) }
-        try save(reminder)
-        return try reread(reminder.calendarItemIdentifier)
+        for date in draft.alarmDates { reminder.addAlarm(EKAlarm(absoluteDate: date)) }
+        if let rule = draft.recurrence { reminder.recurrenceRules = [Self.rule(from: rule)] }
+        return reminder
     }
 
     public func update(id: String, patch: ReminderPatch) async throws -> ReminderRecord {
@@ -173,6 +197,16 @@ public actor EventKitReminderStore: ReminderStore {
         case .set(let url): reminder.url = URL(string: url)
         }
         if let priority = patch.priority { reminder.priority = priority }
+        switch patch.alarmDates {
+        case .unchanged: break
+        case .clear: replaceTimeAlarms(of: reminder, with: [])
+        case .set(let dates): replaceTimeAlarms(of: reminder, with: dates)
+        }
+        switch patch.recurrence {
+        case .unchanged: break
+        case .clear: reminder.recurrenceRules = nil
+        case .set(let rule): reminder.recurrenceRules = [Self.rule(from: rule)]
+        }
         if let listId = patch.listId {
             guard let target = store.calendar(withIdentifier: listId) else {
                 throw ToolError(.notFound, "The target list no longer exists.")
@@ -188,6 +222,30 @@ public actor EventKitReminderStore: ReminderStore {
         reminder.isCompleted = completed  // also sets/clears completionDate
         try save(reminder)
         return try reread(reminder.calendarItemIdentifier)
+    }
+
+    public func setCompleted(ids: [String], completed: Bool) async throws -> [ReminderRecord] {
+        do {
+            for id in ids {
+                let reminder = try existing(id)
+                reminder.isCompleted = completed
+                try store.save(reminder, commit: false)
+            }
+            try store.commit()
+        } catch {
+            store.reset()
+            if let error = error as? ToolError { throw error }
+            throw ToolError(.storeError, "Could not save the reminders; none was changed: \(error.localizedDescription)")
+        }
+        return try ids.map { try reread($0) }
+    }
+
+    /// Replaces time and relative alarms; location alarms stay.
+    private func replaceTimeAlarms(of reminder: EKReminder, with dates: [Date]) {
+        for alarm in reminder.alarms ?? [] where alarm.structuredLocation == nil {
+            reminder.removeAlarm(alarm)
+        }
+        for date in dates { reminder.addAlarm(EKAlarm(absoluteDate: date)) }
     }
 
     public func delete(id: String) async throws {
@@ -272,7 +330,47 @@ public actor EventKitReminderStore: ReminderStore {
             creationDate: reminder.creationDate,
             modificationDate: reminder.lastModifiedDate,
             hasAlarms: reminder.hasAlarms,
+            alarms: (reminder.alarms ?? []).map(alarm),
             recurrence: (reminder.recurrenceRules ?? []).map(recurrence))
+    }
+
+    static func alarm(_ alarm: EKAlarm) -> AlarmInfo {
+        if let place = alarm.structuredLocation {
+            let proximity: String
+            switch alarm.proximity {
+            case .enter: proximity = "enter"
+            case .leave: proximity = "leave"
+            default: proximity = "none"
+            }
+            return AlarmInfo(.location(title: place.title, proximity: proximity))
+        }
+        if let date = alarm.absoluteDate { return AlarmInfo(.absolute(date)) }
+        return AlarmInfo(.relative(alarm.relativeOffset))
+    }
+
+    static func rule(from info: RecurrenceInfo) -> EKRecurrenceRule {
+        let frequency: EKRecurrenceFrequency
+        switch info.frequency {
+        case .daily: frequency = .daily
+        case .weekly: frequency = .weekly
+        case .monthly: frequency = .monthly
+        case .yearly: frequency = .yearly
+        }
+        let days = info.daysOfWeek.compactMap { EKWeekday(rawValue: $0).map { EKRecurrenceDayOfWeek($0) } }
+        let end: EKRecurrenceEnd?
+        if let date = info.endDate {
+            end = EKRecurrenceEnd(end: date)
+        } else if let count = info.occurrenceCount {
+            end = EKRecurrenceEnd(occurrenceCount: count)
+        } else {
+            end = nil
+        }
+        return EKRecurrenceRule(
+            recurrenceWith: frequency, interval: info.interval,
+            daysOfTheWeek: days.isEmpty ? nil : days,
+            daysOfTheMonth: info.daysOfMonth.isEmpty ? nil : info.daysOfMonth.map { NSNumber(value: $0) },
+            monthsOfTheYear: info.monthsOfYear.isEmpty ? nil : info.monthsOfYear.map { NSNumber(value: $0) },
+            weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end)
     }
 
     static func dueDate(from components: DateComponents?, codec: DateCodec) -> DueDate? {

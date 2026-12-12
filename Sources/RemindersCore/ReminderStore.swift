@@ -46,6 +46,29 @@ public struct RecurrenceInfo: Sendable, Equatable {
     }
 }
 
+/// Platform-independent description of one `EKAlarm`.
+public struct AlarmInfo: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        /// Fires at a fixed point in time (`EKAlarm.absoluteDate`).
+        case absolute(Date)
+        /// Fires relative to the due date, in seconds (negative = before).
+        case relative(TimeInterval)
+        /// Fires when arriving at or leaving a place.
+        case location(title: String?, proximity: String)
+    }
+
+    public var kind: Kind
+
+    public init(_ kind: Kind) {
+        self.kind = kind
+    }
+
+    public var isTimeBased: Bool {
+        if case .location = kind { return false }
+        return true
+    }
+}
+
 /// A snapshot of an `EKReminder`, copied out of EventKit so it can cross threads.
 public struct ReminderRecord: Sendable, Equatable {
     public var id: String
@@ -62,13 +85,15 @@ public struct ReminderRecord: Sendable, Equatable {
     public var creationDate: Date?
     public var modificationDate: Date?
     public var hasAlarms: Bool
+    public var alarms: [AlarmInfo]
     public var recurrence: [RecurrenceInfo]
 
     public init(
         id: String, externalId: String? = nil, listId: String, listTitle: String, title: String,
         notes: String? = nil, due: DueDate? = nil, priority: Int = 0, completed: Bool = false,
         completionDate: Date? = nil, url: String? = nil, creationDate: Date? = nil,
-        modificationDate: Date? = nil, hasAlarms: Bool = false, recurrence: [RecurrenceInfo] = []
+        modificationDate: Date? = nil, hasAlarms: Bool = false, alarms: [AlarmInfo] = [],
+        recurrence: [RecurrenceInfo] = []
     ) {
         self.id = id
         self.externalId = externalId
@@ -83,7 +108,8 @@ public struct ReminderRecord: Sendable, Equatable {
         self.url = url
         self.creationDate = creationDate
         self.modificationDate = modificationDate
-        self.hasAlarms = hasAlarms
+        self.hasAlarms = hasAlarms || !alarms.isEmpty
+        self.alarms = alarms
         self.recurrence = recurrence
     }
 }
@@ -106,10 +132,14 @@ public struct ReminderDraft: Sendable, Equatable {
     public var due: DueDate?
     public var priority: Int?
     public var url: String?
+    /// Time alarms to add (absolute dates).
+    public var alarmDates: [Date]
+    public var recurrence: RecurrenceInfo?
 
     public init(
         listId: String, title: String, notes: String? = nil, due: DueDate? = nil,
-        priority: Int? = nil, url: String? = nil
+        priority: Int? = nil, url: String? = nil, alarmDates: [Date] = [],
+        recurrence: RecurrenceInfo? = nil
     ) {
         self.listId = listId
         self.title = title
@@ -117,6 +147,8 @@ public struct ReminderDraft: Sendable, Equatable {
         self.due = due
         self.priority = priority
         self.url = url
+        self.alarmDates = alarmDates
+        self.recurrence = recurrence
     }
 }
 
@@ -128,11 +160,15 @@ public struct ReminderPatch: Sendable, Equatable {
     public var url: FieldUpdate<String> = .unchanged
     /// Move to another list.
     public var listId: String?
+    /// Replaces every time-based alarm (location alarms are kept). `.clear` removes them.
+    public var alarmDates: FieldUpdate<[Date]> = .unchanged
+    public var recurrence: FieldUpdate<RecurrenceInfo> = .unchanged
 
     public init(
         title: String? = nil, notes: FieldUpdate<String> = .unchanged,
         due: FieldUpdate<DueDate> = .unchanged, priority: Int? = nil,
-        url: FieldUpdate<String> = .unchanged, listId: String? = nil
+        url: FieldUpdate<String> = .unchanged, listId: String? = nil,
+        alarmDates: FieldUpdate<[Date]> = .unchanged, recurrence: FieldUpdate<RecurrenceInfo> = .unchanged
     ) {
         self.title = title
         self.notes = notes
@@ -140,11 +176,14 @@ public struct ReminderPatch: Sendable, Equatable {
         self.priority = priority
         self.url = url
         self.listId = listId
+        self.alarmDates = alarmDates
+        self.recurrence = recurrence
     }
 
     public var isEmpty: Bool {
         title == nil && notes == .unchanged && due == .unchanged && priority == nil
-            && url == .unchanged && listId == nil
+            && url == .unchanged && listId == nil && alarmDates == .unchanged
+            && recurrence == .unchanged
     }
 }
 
@@ -166,7 +205,11 @@ public protocol ReminderStore: Sendable {
     func reminders(externalId: String) async throws -> [ReminderRecord]
 
     func create(_ draft: ReminderDraft) async throws -> ReminderRecord
+    /// Creates several reminders in one transaction: either all are saved or none.
+    func create(_ drafts: [ReminderDraft]) async throws -> [ReminderRecord]
     func update(id: String, patch: ReminderPatch) async throws -> ReminderRecord
     func setCompleted(id: String, completed: Bool) async throws -> ReminderRecord
+    /// Completes or reopens several reminders in one transaction: all or none.
+    func setCompleted(ids: [String], completed: Bool) async throws -> [ReminderRecord]
     func delete(id: String) async throws
 }

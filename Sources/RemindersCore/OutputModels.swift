@@ -55,7 +55,12 @@ public struct ReminderOutput: Encodable, Equatable, Sendable {
     public let creationDate: String?
     public let modificationDate: String?
     public let hasAlarms: Bool
+    public let alarms: [AlarmOutput]
+    /// Minutes between the alert and a due time, when there is exactly one time alarm at or
+    /// before it. `null` otherwise.
+    public let alertMinutesBefore: Int?
     public let recurrence: String?
+    public let recurrenceRule: RecurrenceOutput?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -70,7 +75,10 @@ public struct ReminderOutput: Encodable, Equatable, Sendable {
         case creationDate = "creation_date"
         case modificationDate = "modification_date"
         case hasAlarms = "has_alarms"
+        case alarms
+        case alertMinutesBefore = "alert_minutes_before"
         case recurrence
+        case recurrenceRule = "recurrence_rule"
     }
 
     public init(_ r: ReminderRecord, codec: DateCodec) {
@@ -89,7 +97,24 @@ public struct ReminderOutput: Encodable, Equatable, Sendable {
         creationDate = r.creationDate.map { codec.format($0) }
         modificationDate = r.modificationDate.map { codec.format($0) }
         hasAlarms = r.hasAlarms
+        alarms = r.alarms.map { AlarmOutput($0, codec: codec) }
+        alertMinutesBefore = Self.alertMinutes(due: r.due, alarms: r.alarms)
         recurrence = RecurrenceSummary.describe(r.recurrence, codec: codec)
+        recurrenceRule = r.recurrence.first.map { RecurrenceOutput($0, codec: codec) }
+    }
+
+    static func alertMinutes(due: DueDate?, alarms: [AlarmInfo]) -> Int? {
+        guard case .dateTime(let dueDate)? = due else { return nil }
+        let timeAlarms = alarms.filter(\.isTimeBased)
+        guard timeAlarms.count == 1 else { return nil }
+        let seconds: TimeInterval
+        switch timeAlarms[0].kind {
+        case .absolute(let date): seconds = dueDate.timeIntervalSince(date)
+        case .relative(let offset): seconds = -offset
+        case .location: return nil
+        }
+        guard seconds >= 0 else { return nil }
+        return Int((seconds / 60).rounded())
     }
 
     // Explicit encoding so that nil values are written as JSON null instead of omitted.
@@ -110,7 +135,102 @@ public struct ReminderOutput: Encodable, Equatable, Sendable {
         try c.encode(creationDate, forKey: .creationDate)
         try c.encode(modificationDate, forKey: .modificationDate)
         try c.encode(hasAlarms, forKey: .hasAlarms)
+        try c.encode(alarms, forKey: .alarms)
+        try c.encode(alertMinutesBefore, forKey: .alertMinutesBefore)
         try c.encode(recurrence, forKey: .recurrence)
+        try c.encode(recurrenceRule, forKey: .recurrenceRule)
+    }
+}
+
+/// One alarm: `{"type":"time","date":…}`, `{"type":"relative","offset_minutes":-30}` or
+/// `{"type":"location","title":…,"proximity":"enter"|"leave"|"none"}`. Keys that don't apply
+/// to a type are `null`.
+public struct AlarmOutput: Encodable, Equatable, Sendable {
+    public let type: String
+    public let date: String?
+    public let offsetMinutes: Int?
+    public let title: String?
+    public let proximity: String?
+
+    enum CodingKeys: String, CodingKey {
+        case type, date
+        case offsetMinutes = "offset_minutes"
+        case title, proximity
+    }
+
+    public init(_ alarm: AlarmInfo, codec: DateCodec) {
+        switch alarm.kind {
+        case .absolute(let d):
+            type = "time"; date = codec.format(d); offsetMinutes = nil; title = nil; proximity = nil
+        case .relative(let offset):
+            type = "relative"; date = nil; offsetMinutes = Int((offset / 60).rounded()); title = nil; proximity = nil
+        case .location(let t, let p):
+            type = "location"; date = nil; offsetMinutes = nil; title = t; proximity = p
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(type, forKey: .type)
+        try c.encode(date, forKey: .date)
+        try c.encode(offsetMinutes, forKey: .offsetMinutes)
+        try c.encode(title, forKey: .title)
+        try c.encode(proximity, forKey: .proximity)
+    }
+}
+
+/// Structured form of a recurrence rule, in the same shape that `create_reminder` and
+/// `update_reminder` accept (plus `months_of_year`, which is read-only).
+public struct RecurrenceOutput: Encodable, Equatable, Sendable {
+    public let frequency: String
+    public let interval: Int
+    public let daysOfWeek: [String]
+    public let daysOfMonth: [Int]
+    public let monthsOfYear: [Int]
+    public let endDate: String?
+    public let occurrenceCount: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case frequency, interval
+        case daysOfWeek = "days_of_week"
+        case daysOfMonth = "days_of_month"
+        case monthsOfYear = "months_of_year"
+        case endDate = "end_date"
+        case occurrenceCount = "occurrence_count"
+    }
+
+    public init(_ rule: RecurrenceInfo, codec: DateCodec) {
+        frequency = rule.frequency.rawValue
+        interval = rule.interval
+        daysOfWeek = rule.daysOfWeek.compactMap { Weekday.name(for: $0) }
+        daysOfMonth = rule.daysOfMonth
+        monthsOfYear = rule.monthsOfYear
+        endDate = rule.endDate.map { codec.format($0) }
+        occurrenceCount = rule.occurrenceCount
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(frequency, forKey: .frequency)
+        try c.encode(interval, forKey: .interval)
+        try c.encode(daysOfWeek, forKey: .daysOfWeek)
+        try c.encode(daysOfMonth, forKey: .daysOfMonth)
+        try c.encode(monthsOfYear, forKey: .monthsOfYear)
+        try c.encode(endDate, forKey: .endDate)
+        try c.encode(occurrenceCount, forKey: .occurrenceCount)
+    }
+}
+
+/// Weekday names used in tool input and output. EventKit numbering: 1 = Sunday … 7 = Saturday.
+public enum Weekday {
+    public static let names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+    public static func name(for number: Int) -> String? {
+        (1...7).contains(number) ? names[number - 1] : nil
+    }
+
+    public static func number(for name: String) -> Int? {
+        names.firstIndex(of: name.lowercased()).map { $0 + 1 }
     }
 }
 
