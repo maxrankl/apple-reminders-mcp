@@ -80,6 +80,6 @@ Apple doesn't offer a public API for list sections, tags, subtasks or flags, so 
 
 ## License
 
-Not chosen yet. <!-- TODO(maintainer): add a LICENSE file and name it here before the first public release. -->
+[MIT](LICENSE). The app bundles open-source Swift packages under the Apache 2.0 and MIT licenses; their notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and inside the app at `Contents/Resources/`.
 
 Reminders MCP is an independent project and is not affiliated with or endorsed by Apple or any AI company named here. Apple Reminders is a trademark of Apple Inc.
