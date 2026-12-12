@@ -7,7 +7,6 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Installer disk image: releases include **Reminders-MCP.dmg**. Open it and drag the app onto Applications. It's built with macOS's own `hdiutil` (`scripts/build-dmg.sh`), and the zip is still published.
-
 - MIT license (`LICENSE`) and `THIRD_PARTY_NOTICES.md` with the licenses of the bundled Swift packages. Both are copied into the app's `Contents/Resources/`.
 - Reminders with a due time now notify: `create_reminder` and `update_reminder` add an alarm at the due time, and `alert_minutes_before` sets an earlier one or (with `null`) none. Changing the due time moves the alarm.
 - Repeating reminders: `recurrence` on `create_reminder` and `update_reminder` (daily, weekly on given weekdays, monthly on given days, yearly; interval, end date or count). `null` stops the repeat.
