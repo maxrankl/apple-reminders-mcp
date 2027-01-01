@@ -14,7 +14,7 @@ Use the [bug report form](../../issues/new?template=bug_report.yml). The most us
 
 ## Development setup
 
-You need a Mac with Xcode 16 or later (or the Xcode command line tools). The platform-independent core also builds on Linux with Swift 6.2.
+You need a Mac with Xcode 26.2 or later (or the Xcode command line tools). The platform-independent core also builds on Linux with Swift 6.2.3 or later.
 
 ```sh
 git clone https://github.com/maxrankl/apple-reminders-mcp.git
@@ -49,7 +49,7 @@ Useful while developing:
 - **Public APIs only.** No AppleScript, private frameworks or reading the Reminders database.
 - **Safety first.** New tools must go through `AccessPolicy` (list allowlist, read-only, delete switch) and carry correct MCP annotations. Environment variables may only narrow what the app allows.
 - **Stable interface.** Tool names and JSON shapes are public. Add fields; don't rename or remove them.
-- **macOS 13 compatibility.** Guard newer APIs with `if #available`.
+- **macOS 15 compatibility.** Guard newer APIs with `if #available`.
 - **Adding an MCP client:** add a case to `MCPClient` in `Sources/RemindersCore/MCPClients.swift` (display name, config path and format, optional Terminal command, docs link), cover it in `MCPClientsTests`, and document it in `docs/CLIENTS.md`. Link the client's official documentation in your pull request.
 - **Dependencies and licensing.** The project is MIT-licensed. Only add dependencies under permissive, MIT-compatible licenses (MIT, BSD, Apache 2.0), and update `THIRD_PARTY_NOTICES.md` when a package in `Package.resolved` is added or bumped. Don't paste code from other projects unless its license allows it and its notice is kept.
 - Write code, comments, commits and docs in English.

@@ -34,32 +34,30 @@ public enum MCPStdioServer {
         logger.logLevel = .warning
 
         let server = Server(
-            name: serverName,
-            version: version,
-            title: "Apple Reminders",
+            info: Implementation(name: serverName, version: version, title: "Apple Reminders"),
             instructions: instructions,
             capabilities: .init(tools: .init(listChanged: false)))
 
         let tools = ToolCatalog.all.map(makeTool)
 
-        await server.withMethodHandler(ListTools.self) { _ in
+        await server.setHandler(for: ListTools.self) { _, _ in
             ListTools.Result(tools: tools)
         }
 
-        await server.withMethodHandler(CallTool.self) { params in
+        await server.setHandler(for: CallTool.self) { params, _ in
             let arguments = convert(params.arguments)
             let result = await backend.call(
                 name: params.name, arguments: arguments, environment: environment)
             let structured = try? JSONDecoder().decode(Value.self, from: result.json)
             return CallTool.Result(
-                content: [.text(text: result.text, annotations: nil, _meta: nil)],
+                content: [.text(result.text)],
                 structuredContent: structured,
                 isError: result.isError)
         }
 
         let transport = StdioTransport(logger: logger)
         try await server.start(transport: transport)
-        await server.waitUntilCompleted()
+        try await server.waitUntilFinished()
     }
 
     static func makeTool(_ definition: ToolDefinition) -> Tool {
@@ -67,9 +65,9 @@ public enum MCPStdioServer {
             .flatMap { try? JSONDecoder().decode(Value.self, from: $0) } ?? .object([:])
         return Tool(
             name: definition.name,
-            title: definition.title,
             description: definition.description,
             inputSchema: schema,
+            title: definition.title,
             annotations: .init(
                 title: definition.title,
                 readOnlyHint: definition.readOnly,

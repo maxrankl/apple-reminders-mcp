@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- **macOS 15 or later is now required.** The MCP Swift SDK 1.x doesn't support older versions. On macOS 13 or 14, stay on 0.2.0.
+- Updated the MCP Swift SDK from 0.12.1 to 1.0.0. The server now also speaks MCP revision 2026-07-28; clients on older revisions work as before. Building from source needs Xcode 26.2 or later.
+
 ## [0.2.0] - 2026-12-13
 
 First public release.

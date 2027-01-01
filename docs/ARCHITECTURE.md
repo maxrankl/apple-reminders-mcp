@@ -45,6 +45,6 @@ Design decisions and how they were verified are in [ASSUMPTIONS.md](ASSUMPTIONS.
 
 ## Compatibility
 
-- **macOS 13 or later**, Apple silicon and Intel. Uses `requestFullAccessToReminders` on macOS 14+ and falls back to `requestAccess(to: .reminder)` on 13.
-- **MCP protocol revisions 2024-11-05 through 2025-11-25** (official Swift SDK 0.12.1). Clients on the 2026-07-28 spec that also support older servers fall back to the `initialize` handshake automatically.
+- **macOS 15 or later**, Apple silicon and Intel. The MCP Swift SDK 1.x requires it.
+- **MCP protocol revisions 2024-11-05 through 2026-07-28** (official Swift SDK 1.0.0). Both the `initialize` handshake and the stateless 2026-07-28 requests are served.
 - The tool names and JSON shapes are the public interface; future versions only add fields.

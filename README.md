@@ -20,7 +20,7 @@ Reminders MCP is a small Mac app that connects Apple Reminders to AI assistants 
 - **You stay in control.** The assistant only sees the lists you tick. You can make each list read-only, and deleting is off unless you turn it on.
 - **Local and private.** No account, no cloud service, no telemetry, no open ports. The only time it goes online is when you click **Check for updates**. Reminders still syncs through iCloud as usual.
 - **Works with your AI app.** One-click setup for Claude Desktop, ChatGPT desktop / Codex, Cursor, Grok Build, VS Code, LM Studio, Gemini CLI and Ollama (via MCPHost), plus a ready-to-paste command for Claude Code. Any other MCP client works too.
-- **Built on Apple's public APIs only.** Universal app for Apple silicon and Intel, macOS 13 or later.
+- **Built on Apple's public APIs only.** Universal app for Apple silicon and Intel, macOS 15 or later.
 
 > Whatever a tool returns, such as a reminder's title and notes, goes to your AI app, and most AI apps send it to their model in the cloud. Only tick the lists you're comfortable sharing. Details in [SECURITY.md](SECURITY.md).
 
@@ -36,7 +36,7 @@ To update, do the same with the new version and choose **Replace**, then open th
 
 ### Option B: build it yourself
 
-You need a Mac with Xcode 16 or later (or just the Xcode command line tools: `xcode-select --install`).
+You need a Mac with Xcode 26.2 or later (or just the Xcode command line tools: `xcode-select --install`).
 
 ```sh
 git clone https://github.com/maxrankl/apple-reminders-mcp.git

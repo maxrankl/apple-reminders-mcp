@@ -17,7 +17,7 @@ SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 # mode uses a different build system that rejects per-target Swift language modes).
 BINARIES=()
 for ARCH in arm64 x86_64; do
-    TRIPLE="${ARCH}-apple-macosx13.0"
+    TRIPLE="${ARCH}-apple-macosx15.0"
     # shellcheck disable=SC2086  # SWIFT_BUILD_FLAGS is a list of flags (CI: --force-resolved-versions)
     swift build -c release ${SWIFT_BUILD_FLAGS:-} --triple "$TRIPLE"
     BINARIES+=("$(swift build -c release ${SWIFT_BUILD_FLAGS:-} --triple "$TRIPLE" --show-bin-path)/reminders-mcp")
