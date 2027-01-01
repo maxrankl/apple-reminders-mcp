@@ -70,7 +70,7 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
 @interface REMObj : NSObject { @public NSString *i, *name; } @end
 @implementation REMObj
 + (id)objectIDWithUUID:(NSUUID *)u { REMObjectID *o = [REMObjectID new]; o->u = [u retain]; return o; }
-- (id)objectID { return [REMObj objectIDWithUUID:[[[NSUUID alloc] initWithUUIDString:i] autorelease]]; }
+- (id)remObjectID { return [REMObj objectIDWithUUID:[[[NSUUID alloc] initWithUUIDString:i] autorelease]]; }
 - (NSString *)displayName { return name; }
 @end
 @interface REMList : REMObj @end
@@ -88,12 +88,10 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
 @implementation REMMembership
 - (id)initWithMemberIdentifier:(NSUUID *)a groupIdentifier:(NSUUID *)b isObsolete:(BOOL)c modifiedOn:(NSDate *)x { self = [super init]; m = [a retain]; g = [b retain]; ob = c; d = [x retain]; return self; }
 @end
-@interface REMMemberships : NSObject { NSSet *_memberships; }
-@property (readonly) NSSet *memberships;
-@end
+@interface REMMemberships : NSObject { @public NSDictionary *d; } @end
 @implementation REMMemberships
-@synthesize memberships = _memberships;
-- (id)initWithMemberships:(NSSet *)s { if (![s isKindOfClass:[NSSet class]]) abort(); self = [super init]; _memberships = [s retain]; return self; }
+- (id)initWithMembershipByMemberIdentifier:(NSDictionary *)x { self = [super init]; d = [x copy]; return self; }
+- (id)groupIdentifierOfMemberWithIdentifier:(NSUUID *)u { return ((REMMembership *)[d objectForKey:u])->g; }
 @end
 @interface REMListSectionContextChangeItem : NSObject { @public REMMemberships *un; } @end
 @implementation REMListSectionContextChangeItem
@@ -113,7 +111,7 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
     [sections addObjectsFromArray:add];
     if (ci->c->un) {
         if (Mode("replace")) [members removeAllObjects];
-        for (REMMembership *m in [ci->c->un memberships]) {
+        for (REMMembership *m in [ci->c->un->d allValues]) {
             [members setObject:[m->g UUIDString] forKey:[m->m UUIDString]];
             if (Mode("title")) [[items objectForKey:[m->m UUIDString]] setNotes:@"lost"];
         }

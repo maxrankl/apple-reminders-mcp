@@ -21,8 +21,6 @@ typedef struct objc_class *Class;
 typedef struct objc_object { Class isa; } *id;
 typedef struct objc_selector *SEL;
 typedef struct objc_method *Method;
-typedef struct objc_property *objc_property_t;
-typedef struct objc_ivar *Ivar;
 typedef struct { double x, y, w, h; } NSRect;
 typedef struct { unsigned long state; id __unsafe_unretained *itemsPtr; unsigned long *mutationsPtr; unsigned long extra[5]; } NSFastEnumerationState;
 
@@ -35,11 +33,6 @@ Method *class_copyMethodList(Class, unsigned *);
 SEL method_getName(Method);
 const char *method_getTypeEncoding(Method);
 const char *sel_getName(SEL);
-objc_property_t class_getProperty(Class, const char *);
-const char *property_getAttributes(objc_property_t);
-Ivar *class_copyIvarList(Class, unsigned *);
-const char *ivar_getName(Ivar);
-const char *ivar_getTypeEncoding(Ivar);
 
 // libSystem
 void free(void *);
@@ -109,10 +102,6 @@ __attribute__((objc_root_class)) @interface NSObject <NSObject> { Class isa; }
 + (id)array;
 - (void)addObject:(id)o;
 - (void)sortUsingSelector:(SEL)s;
-@end
-@interface NSSet : NSObject
-+ (id)setWithArray:(NSArray *)a;
-- (NSUInteger)count;
 @end
 @interface NSDictionary : NSObject
 + (id)dictionaryWithObjects:(const id *)o forKeys:(const id *)k count:(NSUInteger)n;

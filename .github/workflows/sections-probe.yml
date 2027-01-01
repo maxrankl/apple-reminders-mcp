@@ -20,8 +20,9 @@ jobs:
       - run: probes/sections/build.sh
       - name: Start the app's binary and list the ReminderKit methods on this macOS version
         run: |
-          "probes/sections/build/Sections Probe.app/Contents/MacOS/sections-probe" --runtime
+          "probes/sections/build/Sections Probe.app/Contents/MacOS/sections-probe" --runtime || code=$?
           cat ~/Sections-Probe-Report.txt
+          exit "${code:-0}"
       # Zipped with ditto first: the artifact zip alone would lose the executable bit.
       - run: ditto -c -k --keepParent "probes/sections/build/Sections Probe.app" Sections-Probe-App.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

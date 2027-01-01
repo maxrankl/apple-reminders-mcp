@@ -156,7 +156,8 @@ static NSUUID *ParseUUID(NSString *text, NSString *what) {
 }
 
 static NSString *UUIDTextOf(id remObject) {
-    return [[(NSUUID *)Get(Get(remObject, @"objectID"), @"uuid") UUIDString] uppercaseString];
+    id objectID = Get(remObject, Pick(remObject, @[@"remObjectID", @"objectID"]));
+    return [[(NSUUID *)Get(objectID, @"uuid") UUIDString] uppercaseString];
 }
 
 // MARK: Runtime dump (names and type encodings only, no reminder data)
@@ -189,6 +190,7 @@ static void DumpRuntime(void) {
         @[@"REMListSectionContextChangeItem", all],
         @[@"REMListSectionsDataView", all],
         @[@"REMListSection", @[@"isplayName", @"bjectID", @"EntityName", @"init"]],
+        @[@"REMBaseSection", all],
         @[@"REMMembership", all],
         @[@"REMMemberships", all],
         @[@"REMObjectID", @[@"UUID", @"uuid", @"ntityName"]],
@@ -358,39 +360,29 @@ static NSUUID *CreateSection(NSUUID *listUUID, NSString *title) {
     return nil;
 }
 
-/// NSSet or NSArray, whichever REMMemberships declares.
-static id MembershipCollection(NSArray *items) {
-    Class c = NeedClass("REMMemberships");
-    NSString *type = @"";
-    objc_property_t p = class_getProperty(c, "memberships");
-    if (p) type = [NSString stringWithUTF8String:property_getAttributes(p)];
-    if (!strstr([type UTF8String], "NS")) {
-        unsigned n = 0;
-        Ivar *ivars = class_copyIvarList(c, &n);
-        for (unsigned i = 0; i < n; i++)
-            if (strcmp(ivar_getName(ivars[i]), "_memberships") == 0 && ivar_getTypeEncoding(ivars[i]))
-                type = [NSString stringWithUTF8String:ivar_getTypeEncoding(ivars[i])];
-        free(ivars);
+/// The memberships of one save. `changes` maps reminder identifiers to the UUID of their new group.
+static id MakeMemberships(NSDictionary *changes) {
+    NSMutableDictionary *byMember = [NSMutableDictionary dictionary];
+    for (NSString *reminderID in [changes allKeys]) {
+        NSUUID *member = ParseUUID(reminderID, @"reminder");
+        id membership = Call([NeedClass("REMMembership") alloc],
+                             @"initWithMemberIdentifier:groupIdentifier:isObsolete:modifiedOn:",
+                             @[member, [changes objectForKey:reminderID], [NSNumber numberWithBool:NO], [NSDate date]], NULL);
+        [byMember setObject:membership forKey:member];
     }
-    const char *t = [type UTF8String];
-    if (strstr(t, "Array")) return items;
-    if (strstr(t, "Set")) return [NSSet setWithArray:items];
-    Fail(@"REMMemberships does not say whether it holds a set or an array (%@).", type);
-    return nil;
+    id result = Call([NeedClass("REMMemberships") alloc], @"initWithMembershipByMemberIdentifier:", @[byMember], NULL);
+    for (NSString *reminderID in [changes allKeys]) {
+        id group = Call(result, @"groupIdentifierOfMemberWithIdentifier:", @[ParseUUID(reminderID, @"reminder")], NULL);
+        if (![group isEqual:[changes objectForKey:reminderID]]) Fail(@"REMMemberships did not keep a membership.");
+    }
+    return result;
 }
 
 /// One save request. `changes` maps reminder identifiers to a group: a section, or the list's own UUID for "no section".
 static void SetMemberships(NSUUID *listUUID, NSDictionary *changes) {
     id request = nil;
     id context = BeginListChange(listUUID, &request);
-    NSMutableArray *items = [NSMutableArray array];
-    for (NSString *reminderID in [changes allKeys])
-        [items addObject:Call([NeedClass("REMMembership") alloc],
-                              @"initWithMemberIdentifier:groupIdentifier:isObsolete:modifiedOn:",
-                              @[ParseUUID(reminderID, @"reminder"), [changes objectForKey:reminderID],
-                                [NSNumber numberWithBool:NO], [NSDate date]], NULL)];
-    id memberships = Call([NeedClass("REMMemberships") alloc], @"initWithMemberships:", @[MembershipCollection(items)], NULL);
-    Call(context, @"setUnsavedMembershipsOfRemindersInSections:", @[memberships], NULL);
+    Call(context, @"setUnsavedMembershipsOfRemindersInSections:", @[MakeMemberships(changes)], NULL);
     Save(request);
 }
 
@@ -514,7 +506,22 @@ int ReportRuntime(void) {
         return 1;
     }
     DumpRuntime();
-    return 0;
+    int code = 1;
+    @autoreleasepool {
+        @try {
+            // In-memory objects only: no store is opened and nothing is saved.
+            NSString *member = @"11111111-1111-4111-8111-111111111111";
+            NSUUID *group = ParseUUID(@"22222222-2222-4222-8222-222222222222", @"group");
+            MakeMemberships(@{member: group});
+            NSUUID *back = Get(ObjectID("REMReminder", group), @"uuid");
+            if (![back isEqual:group]) Fail(@"REMObjectID did not keep its UUID.");
+            Say(@"In-memory objects: OK");
+            code = 0;
+        } @catch (NSException *e) {
+            Say(@"In-memory objects: %@: %@", [e name], [e reason]);
+        }
+    }
+    return code;
 }
 
 int RunProbe(void) {
