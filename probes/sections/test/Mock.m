@@ -60,7 +60,10 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
 - (id)defaultCalendarForNewReminders { return nil; }
 - (BOOL)saveCalendar:(id)c commit:(BOOL)f error:(NSError **)e { [cals addObject:c]; return YES; }
 - (BOOL)saveReminder:(id)r commit:(BOOL)f error:(NSError **)e { [items setObject:r forKey:[r calendarItemIdentifier]]; return YES; }
-- (id)calendarItemWithIdentifier:(NSString *)i { return [items objectForKey:i]; }
+- (id)calendarItemWithIdentifier:(NSString *)i {
+    static int calls; calls++;  // "gap": not found twice, then back. "lost": gone once sections are assigned.
+    if (Mode("gap") && [members count] && (calls % 7) < 2) return nil;
+    return [items objectForKey:i]; }
 @end
 // ReminderKit
 @interface REMObjectID : NSObject { @public NSUUID *u; } @end
@@ -121,6 +124,7 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
         if (Mode("replace")) [members removeAllObjects];
         for (REMMembership *m in [ci->c->un->d allValues]) {
             [members setObject:[m->g UUIDString] forKey:[m->m UUIDString]];
+            if (Mode("lost")) [items removeObjectForKey:[m->m UUIDString]];
             if (Mode("title")) [[items objectForKey:[m->m UUIDString]] setNotes:@"lost"];
         }
     }
@@ -136,6 +140,9 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
     if (e) *e = [NSError errorWithDomain:@"com.apple.reminderkit" code:-3009 userInfo:nil];
     return nil; }
 @end
+NSArray *RemindersInList(EKEventStore *s, EKCalendar *l) { return [items allValues]; }
 int main(void) { @autoreleasepool {
     cals = [NSMutableArray new]; sections = [NSMutableArray new]; items = [NSMutableDictionary new]; members = [NSMutableDictionary new];
-    ReportStart(); return RunProbe(); } }
+    ReportStart();
+    if (Mode("earlier")) { REMListSection *s = [REMListSection new]; s->i = [U() retain]; s->st = [SectionStorage new]; s->st->name = @"Probe 1 section A"; [sections addObject:s]; }
+    return RunProbe(); } }

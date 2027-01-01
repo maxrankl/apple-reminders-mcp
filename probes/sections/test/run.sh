@@ -16,8 +16,10 @@ P
 G=$(dirname "$(find /usr/lib/gcc -name 'libobjc.so' | head -1)")
 clang $(gnustep-config --objc-flags | sed 's/-MMD -MP//') -fobjc-runtime=gcc -I"$G/include" -DPROBE_MOCK '-DREMINDERKIT=(const char*)0' -w \
   build/mock/ProbeCore.m build/mock/Mock.m -o build/mock/probe -L"$G" $(gnustep-config --base-libs)
-for m in ok error throw replace title; do
-  echo "== $m"; HOME=$PWD/build/mock/home MODE=$m timeout 200 build/mock/probe || echo "exit $?"
-  f=$(find build/mock/home ~ -maxdepth 2 -name Sections-Probe-Report.txt | head -1)
-  if [ $m = ok ]; then cat "$f"; else sed -n '/end of runtime/,$p' "$f" | grep -vE '^Created'; fi
-done
+run() {
+  local home=$PWD/build/mock/home/$1; mkdir -p "$home"
+  echo "== $1"; PROBE_REPORT=$home/Sections-Probe-Report.txt MODE=$1 timeout 100 build/mock/probe || echo "exit $?"
+  if [ $1 = ok ]; then cat "$home"/Sections-Probe-Report.txt; else sed -n '/end of runtime/,$p' "$home"/Sections-Probe-Report.txt | grep -vE '^Created'; fi
+}
+for m in ok error throw replace title gap lost earlier; do run $m > build/mock/$m.txt & done; wait
+cd build/mock; cat ok.txt error.txt throw.txt replace.txt title.txt gap.txt lost.txt earlier.txt

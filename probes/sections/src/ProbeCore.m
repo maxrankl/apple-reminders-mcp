@@ -12,6 +12,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <stdlib.h>
 #include <string.h>
 #else
 #include "Apple.h"
@@ -29,6 +30,9 @@ enum { kReminderEntity = 1 };
 // MARK: Report
 
 NSString *ReportPath(void) {
+#ifdef PROBE_MOCK
+    return [NSString stringWithUTF8String:getenv("PROBE_REPORT")];
+#endif
     return [NSHomeDirectory() stringByAppendingPathComponent:@"Sections-Probe-Report.txt"];
 }
 
@@ -41,7 +45,7 @@ static void Append(NSString *text, int extraFlags) {
     close(fd);
 }
 
-void ReportStart(void) { Append(@"Sections probe 1\n", O_TRUNC); }
+void ReportStart(void) { Append(@"Sections probe 2\n", O_TRUNC); }
 
 void Say(NSString *format, ...) {
     va_list a;
@@ -266,10 +270,23 @@ static NSString *AddReminder(EKEventStore *store, EKCalendar *list, NSString *ti
     return [r calendarItemIdentifier];
 }
 
+static int gGaps;
+
 /// Everything point 5 asks about, read through a fresh EKEventStore.
 static NSString *Snapshot(NSString *identifier) {
-    EKReminder *r = [NewEventStore() calendarItemWithIdentifier:identifier];
-    if (!r) return @"(reminder not found)";
+    EKReminder *r = nil;
+    int tries = 0;
+    for (; tries < 20; tries++) {
+        r = [NewEventStore() calendarItemWithIdentifier:identifier];
+        if (r) break;
+        [NSThread sleepForTimeInterval:0.5];
+    }
+    if (!r) return @"(reminder not found for 10 seconds)";
+    // Worth knowing for the real feature, so a gap is reported even when the reminder comes back.
+    if (tries > 0) {
+        gGaps++;
+        Say(@"NOTE  EventKit did not find a reminder by its identifier at first; it was back after %.1f s.", tries * 0.5);
+    }
     NSMutableArray *alarms = [NSMutableArray array];
     for (EKAlarm *a in [r alarms])
         [alarms addObject:[a absoluteDate]
@@ -413,11 +430,61 @@ static BOOL Settled(NSArray *reminders, NSArray *expected) {
 
 static NSString *gResult[7];
 
-static void CheckUnchanged(NSArray *reminders, NSArray *before, NSString *step) {
+static EKCalendar *ListWithUUID(EKEventStore *store, NSUUID *listUUID) {
+    for (EKCalendar *c in [store calendarsForEntityType:kReminderEntity])
+        if ([[[c calendarIdentifier] uppercaseString] isEqualToString:[[listUUID UUIDString] uppercaseString]] &&
+            [[c title] isEqualToString:kListTitle]) return c;
+    return nil;
+}
+
+/// Read-only: tells a reminder that is really gone from one that EventKit does not find by its identifier.
+static void Diagnose(NSString *reminderID, NSUUID *listUUID) {
+    EKEventStore *store = NewEventStore();
+    EKCalendar *list = ListWithUUID(store, listUUID);
+    NSArray *all = list ? RemindersInList(store, list) : nil;
+    Say(@"Diagnosis for the reminder that was missing or changed (%@):", reminderID);
+    Say(@"  EventKit finds the list: %@, reminders in it: %@", list ? @"yes" : @"no",
+        all ? [NSString stringWithFormat:@"%lu", (unsigned long)[all count]] : @"no answer");
+    for (EKReminder *r in all)
+        if ([[r title] hasPrefix:@"Probe "]) Say(@"    %@  %@", [r calendarItemIdentifier], [r title]);
+    NSError *e = nil;
+    id rem = Call(FreshStore(), @"fetchReminderWithObjectID:error:",
+                  @[ObjectID("REMReminder", ParseUUID(reminderID, @"reminder"))], &e);
+    Say(@"  ReminderKit finds the reminder by its identifier: %@", rem ? @"yes" : ErrorText(e));
+}
+
+/// Read-only look at what earlier runs left in MCP-Test. Stops if their reminders are missing.
+static void CheckEarlierRuns(EKEventStore *store, EKCalendar *list, NSUUID *listUUID) {
+    NSDictionary *sections = ReadSections(listUUID);
+    NSUInteger runs = 0, found = 0;
+    for (NSString *key in [sections allKeys]) {
+        NSString *title = [sections objectForKey:key];
+        if ([title hasPrefix:@"Probe "] && strstr([title UTF8String], " section A")) runs++;
+    }
+    NSArray *all = RemindersInList(store, list);
+    if (!all) Fail(@"EventKit did not list the reminders in MCP-Test.");
+    for (EKReminder *r in all) {
+        if (![[r title] hasPrefix:@"Probe "]) continue;
+        found++;
+        NSString *section = ReadSectionOf([r calendarItemIdentifier]);
+        NSString *title = [sections objectForKey:section];
+        Say(@"  left over: %@ | section: %@ | found by identifier: %@", [r title], title ? title : section,
+            [NewEventStore() calendarItemWithIdentifier:[r calendarItemIdentifier]] ? @"yes" : @"no");
+        // To compare with the "Created" lines of the report of that run.
+        Say(@"    %@", Snapshot([r calendarItemIdentifier]));
+    }
+    Say(@"Earlier runs: %lu, their reminders still in MCP-Test: %lu of %lu", (unsigned long)runs,
+        (unsigned long)found, (unsigned long)runs * 3);
+    if (found < runs * 3)
+        Fail(@"Reminders of an earlier run are missing. Unless you deleted them yourself, assigning them to a section lost them. Nothing was written in this run.");
+}
+
+static void CheckUnchanged(NSUUID *listUUID, NSArray *reminders, NSArray *before, NSString *step) {
     for (NSUInteger i = 0; i < [reminders count]; i++) {
         NSString *now = Snapshot([reminders objectAtIndex:i]);
         if ([now isEqualToString:[before objectAtIndex:i]]) continue;
         gResult[5] = @"FAIL";
+        Diagnose([reminders objectAtIndex:i], listUUID);
         Fail(@"Point 5: reminder %lu changed after \"%@\".\n  before: %@\n  after:  %@", (unsigned long)i + 1, step, [before objectAtIndex:i], now);
     }
 }
@@ -443,6 +510,8 @@ static void Steps(void) {
     EKCalendar *list = OpenTestList(store);
     NSUUID *listUUID = ParseUUID([list calendarIdentifier], @"list");
     gListText = [[[listUUID UUIDString] uppercaseString] retain];
+
+    CheckEarlierRuns(store, list, listUUID);
 
     NSString *tag = [NSString stringWithFormat:@"%ld", (long)[[NSDate date] timeIntervalSince1970] % 100000];
     NSMutableArray *reminders = [NSMutableArray array], *before = [NSMutableArray array];
@@ -471,25 +540,25 @@ static void Steps(void) {
     gResult[1] = @"FAIL";
     NSUUID *a = CreateSection(listUUID, titleA), *b = CreateSection(listUUID, titleB);
     NSString *aText = [[a UUIDString] uppercaseString], *bText = [[b UUIDString] uppercaseString];
-    CheckUnchanged(reminders, before, @"create sections");
+    CheckUnchanged(listUUID, reminders, before, @"create sections");
     Pass(1, @"two sections created and listed afterwards");
 
     gResult[2] = @"FAIL";
     SetMemberships(listUUID, @{[reminders objectAtIndex:0]: a, [reminders objectAtIndex:1]: a});
     if (!Settled(reminders, @[aText, aText, @"none"])) Fail(@"Point 2: the assignment did not take effect.");
-    CheckUnchanged(reminders, before, @"assign two");
+    CheckUnchanged(listUUID, reminders, before, @"assign two");
     Pass(2, @"two reminders assigned in one save");
 
     gResult[3] = @"FAIL";
     SetMemberships(listUUID, @{[reminders objectAtIndex:2]: a});
     if (!Settled(reminders, @[aText, aText, aText])) Fail(@"Point 3: the sections are not as expected.");
-    CheckUnchanged(reminders, before, @"assign the third");
+    CheckUnchanged(listUUID, reminders, before, @"assign the third");
     Pass(3, @"assigning a third reminder left the first two in place");
 
     gResult[4] = @"FAIL";
     SetMemberships(listUUID, @{[reminders objectAtIndex:2]: b});
     if (!Settled(reminders, @[aText, aText, bText])) Fail(@"Point 4: moving to another section did not take effect.");
-    CheckUnchanged(reminders, before, @"move");
+    CheckUnchanged(listUUID, reminders, before, @"move");
     SetMemberships(listUUID, @{[reminders objectAtIndex:1]: listUUID});
     NSArray *final = @[aText, @"none", bText];
     if (!Settled(reminders, final)) Fail(@"Point 4: removing from the section did not take effect.");
@@ -498,7 +567,7 @@ static void Steps(void) {
     gResult[5] = @"FAIL";
     [NSThread sleepForTimeInterval:10];
     if (!Settled(reminders, final)) Fail(@"The sections changed again after 10 seconds.");
-    CheckUnchanged(reminders, before, @"all steps");
+    CheckUnchanged(listUUID, reminders, before, @"all steps");
     Pass(5, @"title, notes, due date, alarms, recurrence and priority unchanged");
 
     gResult[6] = @"PASS";
@@ -549,6 +618,7 @@ int RunProbe(void) {
         }
         Say(@"\nSummary");
         for (int i = 1; i <= 6; i++) Say(@"  point %d: %@", i, gResult[i]);
+        Say(@"  times EventKit briefly lost a reminder: %d", gGaps);
         Say(@"  iPhone sync: to be checked by you");
         Say(code == 0 ? @"RESULT: all automatic checks passed" : @"RESULT: not all checks passed");
     }

@@ -6,3 +6,6 @@ int ReportRuntime(void);
 void ReportStart(void);
 void Say(NSString *format, ...);
 NSString *ReportPath(void);
+@class EKEventStore, EKCalendar;
+/// All reminders of one list, through EventKit's asynchronous fetch. nil if it did not answer.
+NSArray *RemindersInList(EKEventStore *store, EKCalendar *list);

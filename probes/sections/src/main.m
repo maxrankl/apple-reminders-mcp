@@ -87,6 +87,22 @@ extern char _xpc_type_dictionary, _xpc_type_connection;
 - (void)requestAccessToEntityType:(NSUInteger)t completion:(void (^)(BOOL, NSError *))c;
 @end
 
+@interface EKEventStore (Fetching)
+- (id)predicateForRemindersInCalendars:(NSArray *)c;
+- (id)fetchRemindersMatchingPredicate:(id)p completion:(void (^)(NSArray *))c;
+@end
+
+NSArray *RemindersInList(EKEventStore *store, EKCalendar *list) {
+    __block NSArray *result = nil;
+    obj done = dispatch_semaphore_create(0);
+    [store fetchRemindersMatchingPredicate:[store predicateForRemindersInCalendars:@[(id)list]]
+                                completion:^(NSArray *found) {
+                                    result = [found retain];
+                                    dispatch_semaphore_signal(done);
+                                }];
+    return dispatch_semaphore_wait(done, SECONDS(20)) == 0 ? result : nil;
+}
+
 // MARK: Agent
 
 static int RunAgent(void) {
