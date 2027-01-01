@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.maxrankl.reminders-sections-probe</string>
+	<string>io.github.maxrankl.reminders-sections-probe-3</string>
 	<key>CFBundleName</key>
-	<string>Sections Probe</string>
+	<string>Sections Probe 3</string>
 	<key>CFBundleDisplayName</key>
-	<string>Sections Probe</string>
+	<string>Sections Probe 3</string>
 	<key>CFBundleExecutable</key>
 	<string>sections-probe</string>
 	<key>CFBundlePackageType</key>
@@ -23,8 +23,8 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Sections Probe tests list sections in the throwaway list MCP-Test. It changes no other list and makes no network connections.</string>
+	<string>Sections Probe 3 tests list sections in the throwaway list MCP-Test. It changes no other list and makes no network connections.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Sections Probe tests list sections in the throwaway list MCP-Test. It changes no other list and makes no network connections.</string>
+	<string>Sections Probe 3 tests list sections in the throwaway list MCP-Test. It changes no other list and makes no network connections.</string>
 </dict>
 </plist>

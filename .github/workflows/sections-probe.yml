@@ -20,11 +20,25 @@ jobs:
       - run: probes/sections/build.sh
       - name: Start the app's binary and list the ReminderKit methods on this macOS version
         run: |
-          "probes/sections/build/Sections Probe.app/Contents/MacOS/sections-probe" --runtime || code=$?
+          "probes/sections/build/Sections Probe 3.app/Contents/MacOS/sections-probe" --runtime || code=$?
           cat ~/Sections-Probe-Report.txt
           exit "${code:-0}"
+      # Reproduces an app update: the same app with another code hash replaces the first one.
+      - name: Start the background agent, before and after replacing the app
+        timeout-minutes: 4
+        run: |
+          app="/Applications/Sections Probe 3.app"
+          cp -R "probes/sections/build/Sections Probe 3.app" "$app"
+          "$app/Contents/MacOS/sections-probe" --agent-test || code=$?
+          echo "--- first build"; cat ~/Sections-Probe-Report.txt
+          rm -rf "$app"; cp -R "probes/sections/build/Sections Probe 3.app" "$app"
+          plutil -replace CFBundleVersion -string 999 "$app/Contents/Info.plist"
+          codesign --force --sign - --identifier io.github.maxrankl.reminders-sections-probe-3 "$app"
+          "$app/Contents/MacOS/sections-probe" --agent-test || echo "replaced build: agent did not start"
+          echo "--- replaced build"; cat ~/Sections-Probe-Report.txt
+          exit "${code:-0}"
       # Zipped with ditto first: the artifact zip alone would lose the executable bit.
-      - run: ditto -c -k --keepParent "probes/sections/build/Sections Probe.app" Sections-Probe-App.zip
+      - run: ditto -c -k --keepParent "probes/sections/build/Sections Probe 3.app" Sections-Probe-App.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Sections-Probe

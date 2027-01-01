@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>io.github.maxrankl.reminders-sections-probe.agent</string>
+	<string>io.github.maxrankl.reminders-sections-probe-3.agent</string>
 	<key>BundleProgram</key>
 	<string>Contents/MacOS/sections-probe</string>
 	<key>ProgramArguments</key>
@@ -13,12 +13,12 @@
 	</array>
 	<key>MachServices</key>
 	<dict>
-		<key>io.github.maxrankl.reminders-sections-probe.agent</key>
+		<key>io.github.maxrankl.reminders-sections-probe-3.agent</key>
 		<true/>
 	</dict>
 	<key>AssociatedBundleIdentifiers</key>
 	<array>
-		<string>io.github.maxrankl.reminders-sections-probe</string>
+		<string>io.github.maxrankl.reminders-sections-probe-3</string>
 	</array>
 	<key>ProcessType</key>
 	<string>Interactive</string>

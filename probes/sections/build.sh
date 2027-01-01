@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/Sections Probe.app (Apple silicon).
+# Builds build/Sections Probe 3.app (Apple silicon).
 #   macOS: needs the Xcode command line tools. Linux: needs clang, lld-18 and rcodesign
 #   (cargo install apple-codesign).
 set -euo pipefail
@@ -26,15 +26,15 @@ else
     ld64.lld-18 -arch arm64 -platform_version macos 13.0 26.0 -undefined dynamic_lookup -fixup_chains \
         -o "$OUT/sections-probe" "$OUT"/*.o "$OUT"/stubs/*.tbd
 fi
-APP="$OUT/Sections Probe.app"
+APP="$OUT/Sections Probe 3.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Library/LaunchAgents"
 cp "$OUT/sections-probe" "$APP/Contents/MacOS/"
 cp Support/Info.plist "$APP/Contents/"
-cp Support/LaunchAgent.plist "$APP/Contents/Library/LaunchAgents/io.github.maxrankl.reminders-sections-probe.agent.plist"
+cp Support/LaunchAgent.plist "$APP/Contents/Library/LaunchAgents/io.github.maxrankl.reminders-sections-probe-3.agent.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # Ad-hoc signature, no entitlements, like the release builds of Reminders MCP.
 if [ "$(uname)" = Darwin ]; then
-    codesign --force --sign - --identifier io.github.maxrankl.reminders-sections-probe "$APP"
+    codesign --force --sign - --identifier io.github.maxrankl.reminders-sections-probe-3 "$APP"
     codesign --verify --strict --verbose=2 "$APP"
 else
     "${RCODESIGN:-rcodesign}" sign "$APP"

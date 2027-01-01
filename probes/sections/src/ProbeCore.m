@@ -45,7 +45,7 @@ static void Append(NSString *text, int extraFlags) {
     close(fd);
 }
 
-void ReportStart(void) { Append(@"Sections probe 2\n", O_TRUNC); }
+void ReportStart(void) { Append(@"Sections probe 3\n", O_TRUNC); }
 
 void Say(NSString *format, ...) {
     va_list a;

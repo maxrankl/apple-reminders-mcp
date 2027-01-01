@@ -1,13 +1,14 @@
-// Sections Probe.app: the same structure as Reminders MCP.app.
+// Sections Probe 3.app: the same structure as Reminders MCP.app.
 //   opened by double-click   small window; asks for the Reminders permission, registers the
 //                            background agent, tells it to run, shows the report, unregisters it
 //   --agent                  started by launchd; runs the probe (ProbeCore.m)
+//   --agent-test             registers the agent, checks that it starts, and removes it (for CI)
 //   --runtime                only lists the ReminderKit classes and methods in the report (for CI);
 //                            needs no permission and touches no reminders
 #include "Apple.h"
 #include "ProbeCore.h"
 
-#define AGENT "io.github.maxrankl.reminders-sections-probe.agent"
+#define AGENT "io.github.maxrankl.reminders-sections-probe-3.agent"
 
 // libdispatch and libxpc (public C API)
 typedef void *obj;
@@ -38,6 +39,11 @@ void xpc_dictionary_set_int64(obj, const char *, int64_t);
 int64_t xpc_dictionary_get_int64(obj, const char *);
 obj xpc_get_type(obj);
 extern char _xpc_type_dictionary, _xpc_type_connection;
+
+void *popen(const char *, const char *);
+char *fgets(char *, int, void *);
+int pclose(void *);
+unsigned getuid(void);
 
 // AppKit, ServiceManagement and EventKit (public API)
 @interface NSApplication : NSObject
@@ -115,6 +121,12 @@ static int RunAgent(void) {
             if (xpc_get_type(message) != (obj)&_xpc_type_dictionary) return;
             obj reply = xpc_dictionary_create_reply(message);
             if (!reply) return;
+            if (!xpc_dictionary_get_int64(message, "run")) {  // only asked whether it is alive
+                Say(@"Background agent started: pid %d, parent pid %d (1 = launchd), bundle %@",
+                    getpid(), getppid(), [[NSBundle mainBundle] bundleIdentifier]);
+                xpc_connection_send_message(peer, reply);
+                return;
+            }
             dispatch_async(queue, ^{
                 Say(@"\nProbe process: pid %d, parent pid %d (1 = launchd), bundle %@",
                     getpid(), getppid(), [[NSBundle mainBundle] bundleIdentifier]);
@@ -135,7 +147,7 @@ static int RunAgent(void) {
 static NSTextField *gLabel;
 
 static void OnMain(void (^block)(void)) { dispatch_sync(&_dispatch_main_q, block); }
-static void Status(NSString *text) { OnMain(^{ [gLabel setStringValue:text]; }); }
+static void Status(NSString *text) { if (gLabel) OnMain(^{ [gLabel setStringValue:text]; }); }
 
 static NSInteger Ask(NSString *title, NSString *text, NSString *button, NSString *other) {
     NSAlert *alert = [[[NSAlert alloc] init] autorelease];
@@ -182,35 +194,70 @@ static BOOL RegisterAgent(SMAppService *service) {
             (long)[e code], [e localizedDescription], (long)[service status]);
         return NO;
     }
+    if ([service status] == 2 && !gLabel) {
+        Say(@"STOPPED  The background agent needs approval in Login Items & Extensions.");
+        return NO;
+    }
     if ([service status] == 2) {
         AskFromWorker(@"Allow the background item",
                       @"macOS wants you to allow it. In the settings page that opens next, turn on "
-                      @"\"Sections Probe\" under \"Allow in the Background\", then come back here.",
+                      @"\"Sections Probe 3\" under \"Allow in the Background\", then come back here.",
                       @"Open settings", nil);
         OnMain(^{ [SMAppService openSystemSettingsLoginItems]; });
-        Status(@"Waiting for you to turn on \"Sections Probe\" in System Settings, Login Items & Extensions…");
+        Status(@"Waiting for you to turn on \"Sections Probe 3\" in System Settings, Login Items & Extensions…");
         for (int i = 0; i < 300 && [service status] != 1; i++) [NSThread sleepForTimeInterval:1];
     }
     Say(@"Background agent status: %ld (1 = enabled)", (long)[service status]);
     return [service status] == 1;
 }
 
-/// Returns the agent's exit code, or -1 if it crashed or did not answer.
-static int AskAgent(void) {
+/// Sends one message to the agent. Returns its answer code, or -1 if it did not answer in time.
+static int AskAgent(BOOL run, int seconds) {
     __block int code = -1;
     obj done = dispatch_semaphore_create(0);
     obj queue = dispatch_get_global_queue(0, 0);
     obj connection = xpc_connection_create_mach_service(AGENT, queue, 0);
     xpc_connection_set_event_handler(connection, ^(obj event) {});
     xpc_connection_resume(connection);
-    xpc_connection_send_message_with_reply(connection, xpc_dictionary_create(NULLPTR, NULLPTR, 0), queue, ^(obj reply) {
+    obj message = xpc_dictionary_create(NULLPTR, NULLPTR, 0);
+    xpc_dictionary_set_int64(message, "run", run);
+    xpc_connection_send_message_with_reply(connection, message, queue, ^(obj reply) {
         if (xpc_get_type(reply) == (obj)&_xpc_type_dictionary) code = (int)xpc_dictionary_get_int64(reply, "code");
-        else Say(@"STOPPED  The background agent ended without an answer. It crashed, or launchd could not start it.");
         dispatch_semaphore_signal(done);
     });
-    if (dispatch_semaphore_wait(done, SECONDS(240)) != 0)
-        Say(@"STOPPED  The background agent did not answer within 4 minutes.");
-    return code;
+    dispatch_semaphore_wait(done, SECONDS(seconds));
+    int result = code;
+    xpc_connection_cancel(connection);
+    return result;
+}
+
+/// What launchd says about the agent (read-only), limited to the lines about its state.
+static void ReportLaunchd(void) {
+    void *pipe = popen([[NSString stringWithFormat:@"/bin/launchctl print gui/%u/%s 2>&1", getuid(), AGENT] UTF8String], "r");
+    if (!pipe) return;
+    Say(@"launchd says:");
+    char line[512];
+    const char *keys[] = {"state", "exit", "runs", "spawn", "reason", "constraint", "Could not"};
+    while (fgets(line, sizeof line, pipe)) {
+        size_t n = strlen(line);
+        if (n && line[n - 1] == 10) line[n - 1] = 0;
+        for (int i = 0; i < 7; i++)
+            if (strstr(line, keys[i])) { Say(@"  %s", line); break; }
+    }
+    pclose(pipe);
+}
+
+/// Registers the agent and makes sure that it really starts. If launchd does not start it,
+/// reports why and registers it once more, as Reminders MCP does after an update.
+static BOOL StartAgent(SMAppService *service) {
+    for (int attempt = 1; attempt <= 2; attempt++) {
+        if (!RegisterAgent(service)) return NO;
+        if (AskAgent(NO, 15) == 0) return YES;
+        Say(@"NOTE  The background agent did not start within 15 seconds (attempt %d).", attempt);
+        ReportLaunchd();
+    }
+    Say(@"STOPPED  launchd did not start the background agent. Nothing was written to Reminders.");
+    return NO;
 }
 
 static void Work(void) {
@@ -222,7 +269,7 @@ static void Work(void) {
     int code = -1;
     if (!inApplications) {
         Say(@"STOPPED  The app must be in the Applications folder.");
-        AskFromWorker(@"Move the app first", @"Drag \"Sections Probe\" into your Applications folder, then open it from there.",
+        AskFromWorker(@"Move the app first", @"Drag \"Sections Probe 3\" into your Applications folder, then open it from there.",
                       @"Quit", nil);
         OnMain(^{ [[NSApplication sharedApplication] terminate:nil]; });
         return;
@@ -232,9 +279,11 @@ static void Work(void) {
         Say(@"STOPPED  Reminders access was not granted (status %ld).", (long)[EKEventStore authorizationStatusForEntityType:1]);
     } else {
         SMAppService *service = [SMAppService agentServiceWithPlistName:@AGENT ".plist"];
-        if (RegisterAgent(service)) {
-            Status(@"Running the checks in MCP-Test. This takes about a minute…");
-            code = AskAgent();
+        Status(@"Starting the background agent…");
+        if (StartAgent(service)) {
+            Status(@"Running the checks in MCP-Test. This usually takes one to two minutes, and 8 at most…");
+            code = AskAgent(YES, 480);
+            if (code < 0) Say(@"STOPPED  The background agent crashed or did not finish within 8 minutes.");
         }
         NSError *e = nil;
         BOOL removed = [service unregisterAndReturnError:&e];
@@ -258,7 +307,7 @@ static void Work(void) {
     NSRect frame = {0, 0, 440, 110}, inner = {20, 20, 400, 70};
     NSWindow *window = [[NSWindow alloc] initWithContentRect:frame styleMask:1 backing:2 defer:NO];
     [window setReleasedWhenClosed:NO];
-    [window setTitle:@"Sections Probe"];
+    [window setTitle:@"Sections Probe 3"];
     gLabel = [[NSTextField wrappingLabelWithString:@"Ready."] retain];
     [gLabel setFrame:inner];
     [[window contentView] addSubview:gLabel];
@@ -277,6 +326,13 @@ static void Work(void) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1 && strcmp(argv[1], "--agent") == 0) return RunAgent();
+        if (argc > 1 && strcmp(argv[1], "--agent-test") == 0) {
+            ReportStart();
+            SMAppService *service = [SMAppService agentServiceWithPlistName:@AGENT ".plist"];
+            BOOL ok = StartAgent(service);
+            [service unregisterAndReturnError:NULLPTR];
+            return ok ? 0 : 1;
+        }
         if (argc > 1 && strcmp(argv[1], "--runtime") == 0) { ReportStart(); return ReportRuntime(); }
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:0];
