@@ -35,7 +35,7 @@ let package = Package(
     dependencies: [
         // Official MCP Swift SDK. 0.12.1 is the latest stable release (2026-04-29) and
         // implements protocol revision 2025-11-25. See docs/ASSUMPTIONS.md.
-        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1"),
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "1.0.0"),
         // Used only to route the SDK's log output to stderr (stdout carries protocol only).
         .package(url: "https://github.com/apple/swift-log.git", from: "1.5.0"),
     ],
