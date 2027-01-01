@@ -89,6 +89,13 @@ static id Call(id target, NSString *name, NSArray *args, NSError **error) {
     if (![target respondsToSelector:sel])
         Fail(@"%@ does not respond to %@.", NSStringFromClass([target class]), name);
     NSMethodSignature *sig = [target methodSignatureForSelector:sel];
+    // ReminderKit objects hand many properties on to their storage object, which has the signature.
+    for (int depth = 0; !sig && depth < 4; depth++) {
+        id next = [target forwardingTargetForSelector:sel];
+        if (!next || next == target) break;
+        target = next;
+        sig = [target methodSignatureForSelector:sel];
+    }
     if (!sig) Fail(@"%@ has no method signature for %@.", NSStringFromClass([target class]), name);
     NSUInteger n = [sig numberOfArguments] - 2, given = [args count];
     BOOL takesError = n > 0 && strcmp([sig getArgumentTypeAtIndex:n + 1], "^@") == 0;
@@ -191,6 +198,8 @@ static void DumpRuntime(void) {
         @[@"REMListSectionsDataView", all],
         @[@"REMListSection", @[@"isplayName", @"bjectID", @"EntityName", @"init"]],
         @[@"REMBaseSection", all],
+        @[@"REMListSectionStorage", @[@"isplayName", @"bjectID"]],
+        @[@"REMBaseSectionStorage", @[@"isplayName", @"bjectID"]],
         @[@"REMMembership", all],
         @[@"REMMemberships", all],
         @[@"REMObjectID", @[@"UUID", @"uuid", @"ntityName"]],
@@ -515,6 +524,10 @@ int ReportRuntime(void) {
             MakeMemberships(@{member: group});
             NSUUID *back = Get(ObjectID("REMReminder", group), @"uuid");
             if (![back isEqual:group]) Fail(@"REMObjectID did not keep its UUID.");
+            // The section class must forward unknown properties to whatever its storage is.
+            id section = [NeedClass("REMListSection") alloc];
+            Call(section, @"setStorage:", @[group], NULL);
+            if (![Get(section, @"UUIDString") isEqual:[group UUIDString]]) Fail(@"Forwarding to the storage failed.");
             Say(@"In-memory objects: OK");
             code = 0;
         } @catch (NSException *e) {

@@ -69,6 +69,7 @@ __attribute__((objc_root_class)) @interface NSObject <NSObject> { Class isa; }
 + (id)new;
 - (id)init;
 + (Class)class;
+- (id)forwardingTargetForSelector:(SEL)s;
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)s;
 - (BOOL)respondsToSelector:(SEL)s;
 - (BOOL)isKindOfClass:(Class)c;

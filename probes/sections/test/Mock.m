@@ -71,14 +71,22 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
 @implementation REMObj
 + (id)objectIDWithUUID:(NSUUID *)u { REMObjectID *o = [REMObjectID new]; o->u = [u retain]; return o; }
 - (id)remObjectID { return [REMObj objectIDWithUUID:[[[NSUUID alloc] initWithUUIDString:i] autorelease]]; }
-- (NSString *)displayName { return name; }
 @end
 @interface REMList : REMObj @end
 @implementation REMList @end
 @interface REMReminder : REMObj @end
 @implementation REMReminder @end
-@interface REMListSection : REMObj @end
-@implementation REMListSection @end
+@interface SectionStorage : NSObject { @public NSString *name; } @end
+@implementation SectionStorage
+- (NSString *)displayName { return name; }
+@end
+// Like the real class: displayName lives in the storage object and is only forwarded.
+@interface REMListSection : NSObject { @public NSString *i; SectionStorage *st; } @end
+@implementation REMListSection
+- (id)remObjectID { return [REMObj objectIDWithUUID:[[[NSUUID alloc] initWithUUIDString:i] autorelease]]; }
+- (BOOL)respondsToSelector:(SEL)s { return [super respondsToSelector:s] || [st respondsToSelector:s]; }
+- (id)forwardingTargetForSelector:(SEL)s { return st; }
+@end
 @interface REMStore : NSObject @end
 @implementation REMStore
 - (id)fetchListWithObjectID:(REMObjectID *)o error:(NSError **)e { REMList *l = [REMList new]; l->i = [[o->u UUIDString] retain]; return l; }
@@ -105,7 +113,7 @@ static NSString *U(void) { return [[NSUUID UUID] UUIDString]; }
 @implementation REMSaveRequest
 - (id)initWithStore:(REMStore *)s { self = [super init]; add = [NSMutableArray new]; return self; }
 - (id)updateList:(REMList *)l { ci = [REMListChangeItem new]; ci->c = [REMListSectionContextChangeItem new]; return ci; }
-- (id)addListSectionWithDisplayName:(NSString *)n toListSectionContextChangeItem:(id)c { REMListSection *s = [REMListSection new]; s->i = [U() retain]; s->name = [n copy]; [add addObject:s]; return s; }
+- (id)addListSectionWithDisplayName:(NSString *)n toListSectionContextChangeItem:(id)c { REMListSection *s = [REMListSection new]; s->i = [U() retain]; s->st = [SectionStorage new]; s->st->name = [n copy]; [add addObject:s]; return s; }
 - (BOOL)saveSynchronouslyWithError:(NSError **)e {
     if (Mode("error")) { if (e) *e = [NSError errorWithDomain:@"REM" code:-1 userInfo:nil]; return NO; }
     [sections addObjectsFromArray:add];
