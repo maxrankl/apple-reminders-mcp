@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.maxrankl.reminders-sections-probe</string>
+	<key>CFBundleName</key>
+	<string>Sections Probe</string>
+	<key>CFBundleDisplayName</key>
+	<string>Sections Probe</string>
+	<key>CFBundleExecutable</key>
+	<string>sections-probe</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Sections Probe tests list sections in the throwaway list MCP-Test. It changes no other list and makes no network connections.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Sections Probe tests list sections in the throwaway list MCP-Test. It changes no other list and makes no network connections.</string>
+</dict>
+</plist>

@@ -1,0 +1,30 @@
+name: Sections probe
+
+# Builds the throwaway probe in probes/sections on macOS. It never touches reminders in CI.
+on:
+  push:
+    paths: ["probes/sections/**", ".github/workflows/sections-probe.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the probe app (macOS)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sw_vers
+      - run: probes/sections/build.sh
+      - name: Start the app's binary and list the ReminderKit methods on this macOS version
+        run: |
+          "probes/sections/build/Sections Probe.app/Contents/MacOS/sections-probe" --runtime
+          cat ~/Sections-Probe-Report.txt
+      # Zipped with ditto first: the artifact zip alone would lose the executable bit.
+      - run: ditto -c -k --keepParent "probes/sections/build/Sections Probe.app" Sections-Probe-App.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sections-Probe
+          path: Sections-Probe-App.zip
