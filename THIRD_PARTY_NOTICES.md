@@ -13,19 +13,21 @@ re-check its license and update this file.
 
 | Package | Version | License | Used for |
 |---|---|---|---|
-| [modelcontextprotocol/swift-sdk](https://github.com/modelcontextprotocol/swift-sdk) | 0.12.1 | Apache-2.0 (older contributions MIT) | MCP protocol, stdio transport |
+| [modelcontextprotocol/swift-sdk](https://github.com/modelcontextprotocol/swift-sdk) | 1.0.0 | Apache-2.0 (older contributions MIT) | MCP protocol, stdio transport |
 | [apple/swift-log](https://github.com/apple/swift-log) | 1.18.0 | Apache-2.0 (with NOTICE) | Logging |
 | [apple/swift-system](https://github.com/apple/swift-system) | 1.9.1 | Apache-2.0 with Runtime Library Exception | Dependency of the MCP SDK |
-| [mattt/eventsource](https://github.com/mattt/eventsource) | 1.6.1 | MIT | Dependency of the MCP SDK (HTTP transport, macOS) |
+| [apple/swift-crypto](https://github.com/apple/swift-crypto) | 5.4.0 | Apache-2.0 (with NOTICE) | Dependency of the MCP SDK |
+| [jpsim/Yams](https://github.com/jpsim/Yams) | 6.4.1 | MIT (includes LibYAML, MIT) | Dependency of the MCP SDK |
 
 ## Resolved but not linked into the app
 
 These appear in `Package.resolved` only because the MCP SDK's own example/conformance
-executables and `eventsource`'s optional traits declare them. They are not compiled into
+executables and `swift-crypto`'s extra modules declare them. They are not compiled into
 Reminders MCP, so no notice is required; they are listed for completeness.
 
 | Package | Version | License |
 |---|---|---|
+| [apple/swift-asn1](https://github.com/apple/swift-asn1) | 1.8.1 | Apache-2.0 |
 | [apple/swift-nio](https://github.com/apple/swift-nio) | 2.106.0 | Apache-2.0 |
 | [apple/swift-atomics](https://github.com/apple/swift-atomics) | 1.3.1 | Apache-2.0 with Runtime Library Exception |
 | [apple/swift-collections](https://github.com/apple/swift-collections) | 1.7.7 | Apache-2.0 with Runtime Library Exception |
@@ -315,30 +317,108 @@ License 2.0 (full text at the end of this file) with the following exception:
     you may redistribute such product without providing attribution as would
     otherwise be required by Sections 4(a), 4(b) and 4(d) of the License.```
 
-## mattt/eventsource
+## apple/swift-crypto
 
-Source: https://github.com/mattt/eventsource (LICENSE file at the pinned revision, verbatim)
+Copyright 2019 The SwiftCrypto Project. Licensed under the Apache License 2.0 (full text at
+the end of this file). On macOS it uses Apple's CryptoKit; its bundled BoringSSL and XKCP code is
+compiled only on other platforms. Its NOTICE file:
 
 ```
-Copyright 2025 Mattt (https://mat.tt)
+                            The SwiftCrypto Project
+                            =======================
 
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of this software and associated documentation files (the "Software"),
-to deal in the Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, sublicense,
-and/or sell copies of the Software, and to permit persons to whom the
-Software is furnished to do so, subject to the following conditions:
+Please visit the SwiftCrypto web site for more information:
 
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
+  * https://github.com/apple/swift-crypto
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
-OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+Copyright 2019 The SwiftCrypto Project
+
+The SwiftCrypto Project licenses this file to you under the Apache License,
+version 2.0 (the "License"); you may not use this file except in compliance
+with the License. You may obtain a copy of the License at:
+
+  https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+License for the specific language governing permissions and limitations
+under the License.
+
+Also, please refer to each LICENSE.<component>.txt file, which is located in
+the 'license' directory of the distribution file, for the license terms of the
+components that this product depends on.
+
+-------------------------------------------------------------------------------
+
+This product contains test vectors from Google's wycheproof project.
+
+  * LICENSE (Apache License 2.0):
+    * https://github.com/C2SP/wycheproof/blob/31387e2cd596587c859c611027b6a44d2e2b65ff/LICENSE
+  * HOMEPAGE:
+    * https://github.com/google/wycheproof
+
+---
+
+This product contains a derivation of various files from SwiftNIO.
+
+  * LICENSE (Apache License 2.0):
+    * https://www.apache.org/licenses/LICENSE-2.0
+  * HOMEPAGE:
+    * https://github.com/apple/swift-nio
+```
+
+## jpsim/Yams
+
+Source: https://github.com/jpsim/Yams (LICENSE file at the pinned revision, verbatim)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2016 JP Simard.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Yams includes a copy of LibYAML (https://github.com/yaml/libyaml), under this license:
+
+```
+Copyright (c) 2017-2020 Ingy döt Net
+Copyright (c) 2006-2016 Kirill Simonov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ---

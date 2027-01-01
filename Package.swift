@@ -25,16 +25,16 @@ let infoPlistPath = URL(fileURLWithPath: #filePath)
 let package = Package(
     name: "reminders-mcp",
     platforms: [
-        // macOS 14+ is the primary target (requestFullAccessToReminders).
-        // macOS 13 is accepted and uses the requestAccess(to: .reminder) fallback.
-        .macOS(.v13)
+        // The MCP Swift SDK 1.x requires macOS 15. Keep in step with LSMinimumSystemVersion in
+        // Support/Info.plist and the build triple in scripts/build-app.sh.
+        .macOS(.v15)
     ],
     products: [
         .executable(name: "reminders-mcp", targets: ["reminders-mcp"])
     ],
     dependencies: [
-        // Official MCP Swift SDK. 0.12.1 is the latest stable release (2026-04-29) and
-        // implements protocol revision 2025-11-25. See docs/ASSUMPTIONS.md.
+        // Official MCP Swift SDK. 1.0.0 implements protocol revision 2026-07-28 and
+        // the older handshake revisions (2024-11-05 to 2025-11-25). See docs/ASSUMPTIONS.md.
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "1.0.0"),
         // Used only to route the SDK's log output to stderr (stdout carries protocol only).
         .package(url: "https://github.com/apple/swift-log.git", from: "1.5.0"),

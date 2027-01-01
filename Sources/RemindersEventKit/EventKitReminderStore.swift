@@ -46,14 +46,9 @@ public actor EventKitReminderStore: ReminderStore {
     }
 
     /// Shows the system permission prompt if no decision has been made yet.
-    /// macOS 14+: `requestFullAccessToReminders`; older: `requestAccess(to: .reminder)`.
     public func requestAccess() async -> AuthorizationState {
         do {
-            if #available(macOS 14.0, *) {
-                _ = try await store.requestFullAccessToReminders()
-            } else {
-                _ = try await store.requestAccess(to: .reminder)
-            }
+            _ = try await store.requestFullAccessToReminders()
         } catch {
             Log.error("Requesting Reminders access failed: \(error.localizedDescription)")
         }
